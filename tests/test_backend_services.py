@@ -25,6 +25,7 @@ from app.services.dashboard import get_dashboard_summary, get_reimbursed_history
 def _settings():
     return SimpleNamespace(
         number_property_name="发票",
+        business_number_property_name="业务编号",
         name_property_name="名称",
         status_property_name="状态",
         amount_property_name="金额",
@@ -50,6 +51,7 @@ class BackendServiceTests(unittest.TestCase):
             "last_edited_time": "2026-07-02T00:00:00.000Z",
             "properties": {
                 "发票": {"type": "rich_text", "rich_text": [{"plain_text": "A001"}]},
+                "业务编号": {"type": "rich_text", "rich_text": [{"plain_text": "YB2026092400285"}]},
                 "名称": {"type": "title", "title": [{"plain_text": "试剂"}]},
                 "状态": {"type": "status", "status": {"name": "已提交"}},
                 "金额": {"type": "number", "number": 182},
@@ -72,6 +74,7 @@ class BackendServiceTests(unittest.TestCase):
         data = normalize_notion_page(page, _settings())
 
         self.assertEqual(data.notion_page_id, "page-1")
+        self.assertEqual(data.business_number, "YB2026092400285")
         self.assertEqual(data.status, "已提交")
         self.assertEqual(data.amount, 182.0)
         self.assertEqual(data.applicant, "Alice")
@@ -107,6 +110,7 @@ class BackendServiceTests(unittest.TestCase):
             "id": "page-1",
             "properties": {
                 "发票": {"type": "rich_text", "rich_text": [{"plain_text": "A001"}]},
+                "业务编号": {"type": "rich_text", "rich_text": [{"plain_text": "YB2026092400285"}]},
                 "名称": {"type": "title", "title": [{"plain_text": "试剂"}]},
                 "状态": {"type": "select", "select": {"name": "已提交"}},
                 "金额": {"type": "number", "number": 100},

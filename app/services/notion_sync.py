@@ -86,6 +86,7 @@ def normalize_notion_page(page: dict, settings) -> ReimbursementRecordData:
         fallback_prefix="编号",
         prop_type="rich_text",
     )
+    business_number = extract_property_value(page, settings.business_number_property_name)
     title = extract_property_value(page, settings.name_property_name)
     status = extract_property_value(page, settings.status_property_name)
     amount = normalize_amount(
@@ -121,6 +122,7 @@ def normalize_notion_page(page: dict, settings) -> ReimbursementRecordData:
         notion_page_id=page["id"],
         notion_url=page.get("url"),
         number=str(number) if number is not None else None,
+        business_number=business_number,
         title=title,
         status=status,
         amount=amount,
@@ -215,6 +217,7 @@ def apply_record_data(
                 notion_page_id=data.notion_page_id,
                 notion_url=data.notion_url,
                 number=data.number,
+                business_number=data.business_number,
                 title=data.title,
                 status=data.status,
                 amount=data.amount,
@@ -242,6 +245,7 @@ def apply_record_data(
     old_hash = record.content_hash
     record.notion_url = data.notion_url
     record.number = data.number
+    record.business_number = data.business_number
     record.title = data.title
     record.status = data.status
     record.amount = data.amount

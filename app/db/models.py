@@ -15,6 +15,7 @@ class ReimbursementRecord(Base):
     notion_page_id: Mapped[str] = mapped_column(String, unique=True, index=True)
     notion_url: Mapped[str | None] = mapped_column(String, nullable=True)
     number: Mapped[str | None] = mapped_column(String, nullable=True)
+    business_number: Mapped[str | None] = mapped_column(String, nullable=True)
     title: Mapped[str | None] = mapped_column(String, nullable=True)
     status: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     amount: Mapped[float | None] = mapped_column(Float, nullable=True, index=True)

@@ -186,6 +186,7 @@ def write_invoice_numbers(
             notion_page_id=record.notion_page_id,
             notion_url=record.notion_url,
             number=record.number,
+            business_number=record.business_number,
             title=record.title,
             status=record.status,
             amount=record.amount,

@@ -20,6 +20,7 @@ class ReimbursementRecordData:
     applicant: str | None
     reimbursed_to: str | None
     remark: str | None
+    business_number: str | None = None
     attachments: list[AttachmentData] = field(default_factory=list)
     content_hash: str = ""
     notion_created_time: datetime | None = None

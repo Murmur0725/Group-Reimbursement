@@ -786,7 +786,11 @@ th {
 }
 
 .data-table .col-number {
-  width: 170px;
+  width: 165px;
+}
+
+.data-table .col-business {
+  width: 130px;
 }
 
 .data-table .col-title {
@@ -794,32 +798,32 @@ th {
 }
 
 .data-table .col-amount {
-  width: 100px;
+  width: 84px;
   text-align: right;
 }
 
 .data-table .col-status {
-  width: 272px;
+  width: 268px;
 }
 
 .data-table .col-applicant {
-  width: 200px;
+  width: 180px;
 }
 
 .data-table .col-reimbursed {
-  width: 140px;
+  width: 120px;
 }
 
 .data-table .col-attachments {
-  width: 64px;
+  width: 50px;
 }
 
 .data-table .col-date {
-  width: 110px;
+  width: 96px;
 }
 
 .data-table .col-actions {
-  width: 104px;
+  width: 90px;
   white-space: nowrap;
 }
 

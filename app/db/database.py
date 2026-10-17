@@ -27,6 +27,19 @@ def create_session_factory(database_url: str | None = None):
 SessionLocal = create_session_factory()
 
 
+def _ensure_record_columns(engine) -> None:
+    """Add columns that were introduced after the first SQLite database was created."""
+    if engine.dialect.name != "sqlite":
+        return
+    with engine.begin() as connection:
+        rows = connection.exec_driver_sql("PRAGMA table_info(reimbursement_records)").fetchall()
+        columns = {row[1] for row in rows}
+        if "business_number" not in columns:
+            connection.exec_driver_sql(
+                "ALTER TABLE reimbursement_records ADD COLUMN business_number VARCHAR"
+            )
+
+
 def init_db(database_url: str | None = None):
     db_path = get_database_path()
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -35,6 +48,7 @@ def init_db(database_url: str | None = None):
         connect_args={"check_same_thread": False},
     )
     Base.metadata.create_all(engine)
+    _ensure_record_columns(engine)
     return engine
 
 

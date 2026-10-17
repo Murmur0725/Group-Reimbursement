@@ -11,7 +11,7 @@
 | 页面 | 功能 |
 | --- | --- |
 | `/` 看板 | 进行中记录/金额、状态分布、停滞预警、同步概况、历史已报销、最近进入已报销 |
-| `/records` 报销清单 | 筛选、状态回写、单条 PDF、4 个批量操作、本地文件浏览 |
+| `/records` 报销清单 | 筛选、状态回写、发票号/业务编号展示、单条 PDF、4 个批量操作、本地文件浏览 |
 | `/warnings` 停滞预警 | 步骤 4–7 且超过 N 天未推进的记录，可勾选导出 Excel |
 | `/sync` 同步管理 | 同步历史与统计；同步动作统一在顶部导航右上角 |
 | `/downloads/...` | 下载 `downloads`、`output_pdfs`、`fapiao` 中的文件 |
@@ -120,10 +120,15 @@ PDF_TARGET_STATUS=4-转交学院财务
 # 入库批量：源状态
 INTAKE_SOURCE_STATUS=2-申请入库清单中
 
+# Notion 中手工维护的业务编号列（rich_text）
+BUSINESS_NUMBER_PROPERTY_NAME=业务编号
+
 FAPIAO_DIR=data/fapiao
 ```
 
 旧键 `STATUS_TO_PROCESS_PDF`、`STATUS_PROCESSED`、`STATUS_TO_PROCESS_FAPIAO` 仍会作为迁移回退读取，但建议改用上面的新键。
+
+业务编号由 Notion 手工维护，应用只读取并在清单/详情中展示，不会写回 Notion。
 
 ### 可选配置
 
