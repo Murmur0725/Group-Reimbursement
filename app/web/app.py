@@ -12,6 +12,7 @@ from app.web import (
     routes_downloads,
     routes_records,
     routes_sync,
+    routes_warnings,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -29,6 +30,7 @@ def create_app() -> FastAPI:
 
     app.include_router(routes_dashboard.router)
     app.include_router(routes_records.router)
+    app.include_router(routes_warnings.router)
     app.include_router(routes_sync.router)
     app.include_router(routes_actions.router)
     app.include_router(routes_downloads.router)

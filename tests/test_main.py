@@ -8,12 +8,21 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.pdfgen import canvas
 
-from app.invoice_to_delivery import DEFAULT_CATEGORY, DEFAULT_RECEIVER, default_delivery_excel_path
+from app.invoice_to_delivery import (
+    DEFAULT_CATEGORY,
+    DEFAULT_RECEIVER,
+    default_delivery_excel_path,
+    generate_delivery_excel,
+)
 from app.main import interactive_menu, should_start_web
 from app.services.cli_batch import process_fapiao
 
 
-def _create_sample_invoice_pdf(path: Path) -> None:
+def _create_sample_invoice_pdf(
+    path: Path,
+    invoice_no: str = "26952000002857384276",
+    item_line: str = "*化学试剂*琼脂糖 100g 瓶 2.0 150.00 300.00 13% 39.00",
+) -> None:
     """Create a minimal Chinese invoice PDF suitable for invoice_parser."""
     _CJK_FONT = "STSong-Light"
     pdfmetrics.registerFont(UnicodeCIDFont(_CJK_FONT))
@@ -22,12 +31,12 @@ def _create_sample_invoice_pdf(path: Path) -> None:
     pdf_canvas.setFont(_CJK_FONT, 10)
     lines = [
         "电子发票",
-        "发票号码：12345678901234567890",
+        f"发票号码：{invoice_no}",
         "开票日期：2024 年 05 月 20 日",
         "购 名称：南方科技大学",
         "销 名称：深圳实验耗材有限公司 统一社会信用代码",
         "项目名称 规格型号 单位 数量 单价 金额 税率 税额",
-        "*化学试剂*琼脂糖 100g 瓶 2.0 150.00 300.00 13% 39.00",
+        item_line,
         "合 计 300.00 39.00",
     ]
     y = 800
@@ -76,8 +85,8 @@ class InteractiveMenuTests(unittest.TestCase):
 
 
 class MainFapiaoTests(unittest.TestCase):
-    def test_process_fapiao_generates_delivery_excel(self):
-        """After saving fapiao PDFs, the delivery-order Excel is regenerated."""
+    def test_process_fapiao_saves_pdfs_and_excel_uses_batch_paths_only(self):
+        """CLI fapiao saves PDFs; Excel is generated once from those paths, not the whole folder."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             base_dir = Path(tmp_dir)
             data_dir = base_dir / "data"
@@ -86,26 +95,46 @@ class MainFapiaoTests(unittest.TestCase):
             fapiao_dir.mkdir(parents=True)
             download_dir.mkdir(parents=True)
 
+            leftover = fapiao_dir / "old_invoice.pdf"
+            _create_sample_invoice_pdf(
+                leftover,
+                invoice_no="26952000000000000001",
+                item_line="*化学试剂*旧目录发票 100g 瓶 1.0 10.00 10.00 13% 1.30",
+            )
+
             fake_pdf = download_dir / "sample_invoice.pdf"
             _create_sample_invoice_pdf(fake_pdf)
 
             settings = MagicMock()
             settings.data_dir = data_dir
             settings.fapiao_dir = fapiao_dir
+            settings.notion_token = None
 
-            result = process_fapiao(
+            saved = process_fapiao(
                 [{"type": "pdf", "path": fake_pdf}],
                 settings,
                 "page-id",
             )
 
-            self.assertEqual(result, 1)
+            self.assertEqual(len(saved), 1)
             self.assertTrue(any(fapiao_dir.glob("*.pdf")))
+            self.assertFalse(any(fapiao_dir.glob("发票发货单整理_*.xlsx")))
+
             expected_excel = default_delivery_excel_path(fapiao_dir)
-            self.assertTrue(expected_excel.exists())
+            result = generate_delivery_excel(
+                fapiao_dir,
+                expected_excel,
+                pdf_paths=saved,
+            )
+            self.assertTrue(result.path.exists())
+            self.assertEqual(result.item_count, 1)
 
             workbook = openpyxl.load_workbook(expected_excel)
             worksheet = workbook.active
+            names = [row[3] for row in worksheet.iter_rows(min_row=2, values_only=True)]
+            self.assertTrue(any("琼脂糖" in str(name) for name in names))
+            self.assertFalse(any("旧目录发票" in str(name) for name in names))
+
             receiver_col = None
             category_col = None
             for idx, cell in enumerate(worksheet[1]):
@@ -119,7 +148,7 @@ class MainFapiaoTests(unittest.TestCase):
                 self.assertEqual(row[receiver_col], DEFAULT_RECEIVER)
                 self.assertEqual(row[category_col], DEFAULT_CATEGORY)
 
-    def test_process_fapiao_removes_old_delivery_files(self):
+    def test_generate_delivery_excel_removes_old_delivery_files(self):
         """When a new delivery-order Excel is generated, old ones are removed."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             base_dir = Path(tmp_dir)
@@ -132,27 +161,35 @@ class MainFapiaoTests(unittest.TestCase):
             fake_pdf = download_dir / "sample_invoice.pdf"
             _create_sample_invoice_pdf(fake_pdf)
 
-            # Create old generated delivery files that should be cleaned up.
             old_excel = fapiao_dir / "发票发货单整理_2026-06-22_11-29-31.xlsx"
             old_csv = fapiao_dir / "发票发货单整理_2026-06-22_11-45-08.csv"
             old_excel.write_bytes(b"fake excel")
             old_csv.write_text("课题号,商品名称\nY01656113,test")
 
-            # An unrelated file should be left untouched.
             unrelated = fapiao_dir / "some_notes.txt"
             unrelated.write_text("keep me")
 
             settings = MagicMock()
             settings.data_dir = data_dir
             settings.fapiao_dir = fapiao_dir
+            settings.notion_token = None
 
-            result = process_fapiao(
+            saved = process_fapiao(
                 [{"type": "pdf", "path": fake_pdf}],
                 settings,
                 "page-id",
             )
 
-            self.assertEqual(result, 1)
+            self.assertEqual(len(saved), 1)
+            self.assertTrue(old_excel.exists())
+            self.assertTrue(old_csv.exists())
+
+            generate_delivery_excel(
+                fapiao_dir,
+                default_delivery_excel_path(fapiao_dir),
+                pdf_paths=saved,
+            )
+
             self.assertFalse(old_excel.exists())
             self.assertFalse(old_csv.exists())
             self.assertTrue(unrelated.exists())

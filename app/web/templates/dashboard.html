@@ -1,54 +1,183 @@
 {% extends "base.html" %}
 {% block title %}看板 - Notion 报销后台{% endblock %}
 {% block content %}
-<section class="page-header">
-  <h1>看板</h1>
-  <form action="/sync/run" method="post">
-    <button type="submit">立即同步</button>
-  </form>
-</section>
-
-<section class="metrics">
-  <div class="metric">
-    <span>总记录数</span>
-    <strong>{{ summary.total_records }}</strong>
-  </div>
-  <div class="metric">
-    <span>当前总金额</span>
-    <strong>{{ "%.2f"|format(summary.total_amount) }}</strong>
-  </div>
-  <div class="metric">
-    <span>近 7 天状态变化</span>
-    <strong>{{ summary.recent_events }}</strong>
-  </div>
-  <div class="metric">
-    <span>最近同步</span>
-    <strong>{{ summary.recent_sync.status if summary.recent_sync else "无" }}</strong>
+<section class="page-head">
+  <div>
+    <p class="eyebrow">工作台</p>
+    <h1>看板</h1>
+    <p class="page-subtitle">进行中报销单的流程概览，数据来自本地镜像库；同步后刷新。</p>
   </div>
 </section>
 
-<section class="panel">
-  <h2>状态分布</h2>
-  <table>
-    <thead>
-      <tr>
-        <th>状态</th>
-        <th>记录数</th>
-        <th>金额</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for status, count, amount in summary.status_rows %}
-      <tr>
-        <td>{{ status or "空" }}</td>
-        <td>{{ count }}</td>
-        <td>{{ "%.2f"|format(amount) }}</td>
-      </tr>
+<section class="dashboard-kpis">
+  <div class="kpi-card">
+    <span class="kpi-label">进行中记录</span>
+    <strong class="kpi-value">{{ summary.total_records }}</strong>
+    <span class="kpi-meta">状态 1–6 的未完成报销单</span>
+  </div>
+  <div class="kpi-card">
+    <span class="kpi-label">进行中金额</span>
+    <strong class="kpi-value">¥{{ summary.total_amount|money }}</strong>
+    <span class="kpi-meta">当前未完成金额</span>
+  </div>
+  <a class="kpi-card" href="/warnings">
+    <span class="kpi-label">停滞预警</span>
+    <strong class="kpi-value">{{ summary.stale_count }}</strong>
+    <span class="kpi-meta">步骤 {{ summary.stale_steps_label }} · 超过 {{ summary.stale_days }} 天 →</span>
+  </a>
+  <a class="kpi-card kpi-success" href="#reimbursed-history">
+    <span class="kpi-label">历史已报销</span>
+    <strong class="kpi-value">{{ summary.reimbursed.count }}</strong>
+    <span class="kpi-meta">累计 ¥{{ summary.reimbursed.amount|money }}</span>
+  </a>
+</section>
+
+<div class="dashboard-grid">
+  <section class="card dashboard-card">
+    <div class="card-head">
+      <div>
+        <h2>进行中状态分布</h2>
+        <p>按流程步骤排列，条形长度表示记录数。</p>
+      </div>
+      <div class="card-head-meta">
+        <span class="chip">{{ summary.total_records }} 条</span>
+        <span class="chip">¥{{ summary.total_amount|money }}</span>
+      </div>
+    </div>
+    <div class="card-body">
+      {% if summary.status_rows %}
+      <div class="status-bars">
+        {% for status, count, amount in summary.status_rows %}
+        {% set pct = (count / summary.status_max_count * 100) if summary.status_max_count else 0 %}
+        <div class="status-bar-row">
+          <div class="status-bar-label">
+            <span class="status-badge {{ status|status_class }}">{{ status or "未设置状态" }}</span>
+          </div>
+          <div class="status-bar-track">
+            <div class="status-bar-fill" style="width: {{ '%.1f'|format(pct) }}%"></div>
+          </div>
+          <span class="status-bar-count">{{ count }} 条</span>
+          <span class="status-bar-amount">¥{{ amount|money }}</span>
+        </div>
+        {% endfor %}
+      </div>
       {% else %}
-      <tr><td colspan="3">暂无数据</td></tr>
+      <p class="muted">暂无进行中的报销单。</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card dashboard-card sync-card">
+    <div class="card-head">
+      <div>
+        <h2>同步概况</h2>
+        <p>最近一次同步与近 7 天变化。</p>
+      </div>
+      <a class="table-link" href="/sync">全部记录</a>
+    </div>
+    <div class="card-body">
+      {% if summary.recent_sync %}
+      {% set sync_status = summary.recent_sync.status %}
+      <div class="sync-head">
+        <div class="sync-head-left">
+          <span class="sync-pill {% if sync_status == 'success' %}is-success{% elif sync_status == 'failed' %}is-failed{% else %}is-running{% endif %}">
+            <span class="sync-dot"></span>
+            {% if sync_status == 'success' %}成功{% elif sync_status == 'failed' %}失败{% elif sync_status == 'running' %}进行中{% else %}{{ sync_status }}{% endif %}
+          </span>
+          <span class="chip">
+            {% if summary.recent_sync.mode == 'manual' %}主库
+            {% elif summary.recent_sync.mode == 'archive-completed' %}归档库
+            {% else %}{{ summary.recent_sync.mode }}{% endif %}
+          </span>
+        </div>
+        <span class="sync-time">{{ (summary.recent_sync.finished_at or summary.recent_sync.started_at)|beijing_time }}</span>
+      </div>
+      <div class="sync-stats">
+        <div class="sync-stat"><span>拉取</span><strong>{{ summary.recent_sync.fetched_count }}</strong></div>
+        <div class="sync-stat"><span>新增</span><strong>{{ summary.recent_sync.created_count }}</strong></div>
+        <div class="sync-stat"><span>更新</span><strong>{{ summary.recent_sync.updated_count }}</strong></div>
+        <div class="sync-stat"><span>状态变化</span><strong>{{ summary.recent_sync.status_event_count }}</strong></div>
+      </div>
+      <div class="sync-foot">
+        <span>近 7 天状态变化</span>
+        <strong>{{ summary.recent_events }}</strong>
+      </div>
+      {% else %}
+      <p class="muted">还没有同步记录。点击右上角「同步」开始。</p>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+<section class="card dashboard-card" id="reimbursed-history">
+  <div class="card-head">
+    <div>
+      <h2>历史已报销</h2>
+      <p>曾经进入步骤 7 及以上（含已归档），按首次进入月份统计，条形长度表示报销金额，显示最近 12 个月。</p>
+    </div>
+    <div class="card-head-meta">
+      <span class="chip chip-success">{{ summary.reimbursed.count }} 条</span>
+      <span class="chip">¥{{ summary.reimbursed.amount|money }}</span>
+    </div>
+  </div>
+  <div class="card-body">
+    {% if summary.reimbursed.month_rows %}
+    <div class="month-bars">
+      {% for month, count, amount in summary.reimbursed.month_rows[:12] %}
+      {% set pct = (amount / summary.reimbursed.month_max_amount * 100) if summary.reimbursed.month_max_amount else 0 %}
+      <div class="month-row">
+        <span class="month-label">{{ month }}</span>
+        <div class="month-track">
+          <div class="month-fill" style="width: {{ '%.1f'|format(pct) }}%"></div>
+        </div>
+        <span class="month-count">{{ count }} 条</span>
+        <span class="month-amount">¥{{ amount|money }}</span>
+      </div>
       {% endfor %}
-    </tbody>
-  </table>
+    </div>
+    {% else %}
+    <p class="muted">暂无已报销记录。</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="card dashboard-card">
+  <div class="card-head">
+    <div>
+      <h2>最近进入已报销</h2>
+      <p>最近 8 条，按首次进入已报销状态的日期排序。</p>
+    </div>
+  </div>
+  <div class="card-body">
+    {% if summary.reimbursed.recent %}
+    <div class="recent-list">
+      {% for item in summary.reimbursed.recent[:8] %}
+      <div class="recent-item">
+        <div class="recent-main">
+          {% if item.record %}
+          <a class="recent-title" href="/records/{{ item.record.notion_page_id }}">{{ item.record.title or "未命名报销单" }}</a>
+          {% else %}
+          <span class="recent-title">记录已不在本地库</span>
+          {% endif %}
+          <span class="recent-meta">
+            {{ item.record.number if item.record and item.record.number else "无编号" }}
+            <span class="dot-sep">·</span>
+            {{ item.reimbursed_on }}
+            {% if item.record and item.record.is_archived %}<span class="chip">已归档</span>{% endif %}
+          </span>
+        </div>
+        {% if item.record %}
+        <span class="status-badge {{ item.record.status|status_class }}">{{ item.record.status or "未设置" }}</span>
+        {% else %}
+        <span class="status-badge status-default">—</span>
+        {% endif %}
+        <span class="recent-amount">¥{{ item.amount|money }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted">暂无已报销记录。</p>
+    {% endif %}
+  </div>
 </section>
 {% endblock %}
-

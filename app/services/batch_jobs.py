@@ -11,8 +11,9 @@ from app.services.processing import (
     GeneratedFile,
     generate_fapiao_delivery_from_records,
     generate_records_merged_pdf,
+    read_invoice_numbers_from_records,
 )
-from app.services.record_queries import get_filtered_records
+from app.services.record_queries import get_filtered_records, get_records_missing_number
 
 
 @dataclass
@@ -67,6 +68,7 @@ def create_batch_job(kind: str) -> dict:
     title = {
         "pdf": "生成PDF并更新状态",
         "intake": "生成入库信息",
+        "numbers": "读取发票号",
     }.get(kind)
     if title is None:
         raise ValueError(f"Unsupported batch job kind: {kind}")
@@ -104,6 +106,8 @@ def run_batch_job(job_id: str, kind: str):
             _run_pdf_job(job_id)
         elif kind == "intake":
             _run_intake_job(job_id)
+        elif kind == "numbers":
+            _run_numbers_job(job_id)
         else:
             raise ValueError(f"Unsupported batch job kind: {kind}")
     except Exception as exc:
@@ -171,29 +175,66 @@ def _run_intake_job(job_id: str):
             _set_job(job_id, status="completed", message="没有待处理条目。")
             return
 
-        skipped = 0
-        latest_files: list[GeneratedFile] = []
-        for index, record in enumerate(records, start=1):
-            try:
-                result = generate_fapiao_delivery_from_records(session, [record])
-                if result.files:
-                    latest_files = result.files
-                else:
-                    skipped += 1
-            except Exception:
-                skipped += 1
+        def on_progress(*, processed, skipped, total):
             _set_job(
                 job_id,
-                processed=index,
+                processed=processed,
                 skipped=skipped,
-                message="正在生成入库信息。",
+                message="正在下载发票并写入编号。",
             )
 
-        if latest_files:
-            _append_files(job_id, latest_files)
-            message = "入库信息 Excel 已生成。"
-        else:
-            message = "没有生成入库信息 Excel。"
-        _set_job(job_id, status="completed", message=message)
+        result = generate_fapiao_delivery_from_records(
+            session,
+            records,
+            on_progress=on_progress,
+        )
+        if result.files:
+            _append_files(job_id, result.files)
+        _set_job(
+            job_id,
+            status="completed",
+            processed=result.processed_count + result.skipped_count,
+            skipped=result.skipped_count,
+            message=result.message,
+        )
+    finally:
+        session.close()
+
+
+def _run_numbers_job(job_id: str):
+    init_config()
+    session = SessionLocal()
+    try:
+        records = get_records_missing_number(session)
+        _set_job(
+            job_id,
+            status="running",
+            total=len(records),
+            message=f"待处理 {len(records)} 条。",
+        )
+        if not records:
+            _set_job(job_id, status="completed", message="没有待处理条目。")
+            return
+
+        def on_progress(*, processed, skipped, total):
+            _set_job(
+                job_id,
+                processed=processed,
+                skipped=skipped,
+                message="正在读取发票号并写入编号。",
+            )
+
+        result = read_invoice_numbers_from_records(
+            session,
+            records,
+            on_progress=on_progress,
+        )
+        _set_job(
+            job_id,
+            status="completed",
+            processed=result.processed_count + result.skipped_count,
+            skipped=result.skipped_count,
+            message=result.message,
+        )
     finally:
         session.close()

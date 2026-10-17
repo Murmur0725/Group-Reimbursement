@@ -48,12 +48,28 @@ def ensure_status(session: Session, status_name: str | None, now: datetime) -> N
 
 
 def next_version_no(session: Session, notion_page_id: str) -> int:
-    latest = session.scalar(
-        select(func.max(ReimbursementRecordVersion.version_no)).where(
-            ReimbursementRecordVersion.notion_page_id == notion_page_id
-        )
+    """Next version number, including rows added in this session but not flushed.
+
+    SessionLocal uses autoflush=False. Two updates of the same page in one
+    transaction would otherwise both read the same max(version_no).
+    """
+    pending = max(
+        (
+            obj.version_no
+            for obj in session.new
+            if isinstance(obj, ReimbursementRecordVersion)
+            and obj.notion_page_id == notion_page_id
+            and obj.version_no is not None
+        ),
+        default=0,
     )
-    return int(latest or 0) + 1
+    with session.no_autoflush:
+        latest = session.scalar(
+            select(func.max(ReimbursementRecordVersion.version_no)).where(
+                ReimbursementRecordVersion.notion_page_id == notion_page_id
+            )
+        )
+    return max(int(latest or 0), int(pending)) + 1
 
 
 def add_version(

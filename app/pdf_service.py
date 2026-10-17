@@ -1,5 +1,7 @@
 import io
 import logging
+import re
+from collections import defaultdict
 from pathlib import Path
 
 from PIL import Image
@@ -15,12 +17,89 @@ logger = logging.getLogger(__name__)
 _CJK_FONT = "STSong-Light"
 pdfmetrics.registerFont(UnicodeCIDFont(_CJK_FONT))
 
+DEFAULT_REIMBURSE_TO = "Mirna"
+
+_RECORD_PDF_NAME_RE = re.compile(
+    r"^(?P<reimburse_to>.+)_(?P<number>NoNum|\d+)_(?P<name>.+)\.pdf$",
+    re.IGNORECASE,
+)
+
+
+def resolve_reimburse_to(value) -> str:
+    """Use Mirna when 报销给谁 is missing or blank."""
+    if value is None:
+        return DEFAULT_REIMBURSE_TO
+    text = str(value).strip()
+    return text or DEFAULT_REIMBURSE_TO
+
+
+def sanitize_filename_part(value: str) -> str:
+    forbidden = set('/\\:*?"<>|')
+    sanitized = "".join(char for char in str(value) if char not in forbidden).strip()
+    return sanitized or "unknown"
+
 
 def build_pdf_filename(number, reimburse_to, name):
     filename = f"{reimburse_to}_{number}_{name}.pdf"
     forbidden = set('/\\:*?"<>|')
     sanitized = "".join(char for char in filename if char not in forbidden).strip()
     return sanitized or "output.pdf"
+
+
+def parse_record_pdf_filename(path: Path | str) -> dict | None:
+    """Parse ``{reimburse_to}_{number}_{name}.pdf`` produced by build_pdf_filename."""
+    name = Path(path).name
+    if name.lower().startswith("merged_"):
+        return None
+    match = _RECORD_PDF_NAME_RE.match(name)
+    if not match:
+        return None
+    number = match.group("number")
+    return {
+        "reimburse_to": match.group("reimburse_to"),
+        "number": number,
+        "name": match.group("name"),
+        "sort_key": -1 if number.lower() == "nonum" else int(number),
+    }
+
+
+def group_pdf_paths_by_reimburse_to(pdf_paths) -> dict[str, list[Path]]:
+    """Group record PDFs by reimbursed person, sorted by number within each group."""
+    grouped: dict[str, list[tuple[int, Path]]] = defaultdict(list)
+    for raw_path in pdf_paths:
+        path = Path(raw_path)
+        parsed = parse_record_pdf_filename(path)
+        if parsed is None:
+            logger.warning("Skip unrecognized PDF name for person merge: %s", path.name)
+            continue
+        grouped[parsed["reimburse_to"]].append((parsed["sort_key"], path))
+
+    return {
+        person: [path for _, path in sorted(items, key=lambda item: (item[0], item[1].name))]
+        for person, items in grouped.items()
+    }
+
+
+def merge_pdfs_by_reimburse_to(pdf_paths, output_dir, *, prefix: str = "merged") -> list[Path]:
+    """Merge PDFs that share the same reimbursed person into one file each."""
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    merged_paths: list[Path] = []
+
+    for person, paths in sorted(group_pdf_paths_by_reimburse_to(pdf_paths).items()):
+        if not paths:
+            continue
+        merged_path = output_dir / f"{prefix}_{sanitize_filename_part(person)}.pdf"
+        merge_pdfs(paths, merged_path)
+        merged_paths.append(merged_path)
+        logger.info(
+            "Merged %s PDF(s) for '%s' -> %s",
+            len(paths),
+            person,
+            merged_path.name,
+        )
+
+    return merged_paths
 
 
 def is_pdf_file(file_path):

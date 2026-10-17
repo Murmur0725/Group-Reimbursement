@@ -147,6 +147,28 @@ def update_reimbursement_status(
             today=now.date(),
             now=now,
         )
+        from app.services.stale_records import is_completed_board_status
+
+        if is_completed_board_status(new_status):
+            archive_database_id = None
+            try:
+                from app.services.archive_sync import resolve_completed_archive_database_id
+
+                archive_database_id = resolve_completed_archive_database_id(notion)
+            except Exception as exc:
+                logger.warning(
+                    "Could not resolve completed archive database after status update: %s",
+                    exc,
+                )
+            from app.services.notion_archive import maybe_move_completed_board_record
+
+            if maybe_move_completed_board_record(
+                version_data,
+                None,
+                notion=notion,
+                archive_database_id=archive_database_id,
+            ):
+                record.is_archived = True
         action.status = "success"
         action.completed_at = datetime.utcnow()
         action.notion_response_json = json.dumps(response, ensure_ascii=False, default=str)

@@ -32,7 +32,16 @@ def _beijing_time_filter(dt: datetime | None) -> str:
     return beijing_dt.strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _money_filter(value) -> str:
+    """Format a number with thousands separators and two decimals."""
+    try:
+        return f"{float(value or 0):,.2f}"
+    except (TypeError, ValueError):
+        return "0.00"
+
+
 templates = Jinja2Templates(directory=str(TEMPLATE_DIR))
 templates.env.filters["status_class"] = _status_class_filter
 templates.env.filters["beijing_time"] = _beijing_time_filter
+templates.env.filters["money"] = _money_filter
 

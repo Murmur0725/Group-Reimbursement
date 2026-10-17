@@ -13,7 +13,12 @@ from app.db.models import (
     ReimbursementStatus,
     ReimbursementStatusEvent,
 )
-from app.services.record_queries import get_filtered_records
+from app.services.record_queries import (
+    get_filtered_records,
+    get_records_missing_number,
+    open_records_filter,
+)
+from app.services.stale_records import is_hidden_from_record_list
 from app.web.templates import templates
 
 router = APIRouter(prefix="/records")
@@ -104,6 +109,9 @@ def records_list(
             ReimbursementStatus.status_name,
         )
     ).all()
+    filter_statuses = [
+        item for item in statuses if not is_hidden_from_record_list(item.status_name)
+    ]
     init_config()
     pdf_settings = load_settings(mode_override="pdf")
     fapiao_settings = load_settings(mode_override="fapiao")
@@ -111,7 +119,7 @@ def records_list(
     applicants = db.scalars(
         select(ReimbursementRecord.applicant)
         .where(
-            ReimbursementRecord.is_archived.is_(False),
+            open_records_filter(),
             ReimbursementRecord.applicant.is_not(None),
             ReimbursementRecord.applicant != "",
         )
@@ -121,7 +129,7 @@ def records_list(
     reimbursed_to_options = db.scalars(
         select(ReimbursementRecord.reimbursed_to)
         .where(
-            ReimbursementRecord.is_archived.is_(False),
+            open_records_filter(),
             ReimbursementRecord.reimbursed_to.is_not(None),
             ReimbursementRecord.reimbursed_to != "",
         )
@@ -134,6 +142,7 @@ def records_list(
         {
             "records": records,
             "statuses": statuses,
+            "filter_statuses": filter_statuses,
             "pdf_status": pdf_settings.status_to_process,
             "pdf_status_processed": pdf_settings.status_processed,
             "fapiao_status": fapiao_settings.status_to_process,
@@ -143,6 +152,7 @@ def records_list(
             "fapiao_pending_count": len(
                 get_filtered_records(db, status=fapiao_settings.status_to_process)
             ),
+            "invoice_number_pending_count": len(get_records_missing_number(db)),
             "data_file_summary": _data_file_summary(data_settings),
             "applicants": applicants,
             "reimbursed_to_options": reimbursed_to_options,

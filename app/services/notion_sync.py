@@ -17,7 +17,7 @@ from app.db.models import (
 from app.notion_client import extract_property_value, query_all_database_batches
 from app.notion_client import create_client, get_database_property_options
 from app.schemas.reimbursement import AttachmentData, ReimbursementRecordData
-from app.services.notion_archive import archive_done_record
+from app.services.notion_archive import archive_done_record, maybe_move_completed_board_record
 from app.services.record_domain import (
     add_status_event,
     add_version,
@@ -293,6 +293,15 @@ def sync_notion_reimbursements(mode: str = "manual", settings=None, session_fact
 
     seen_page_ids: set[str] = set()
     try:
+        notion = create_client(settings.notion_token)
+        archive_database_id = None
+        try:
+            from app.services.archive_sync import resolve_completed_archive_database_id
+
+            archive_database_id = resolve_completed_archive_database_id(notion)
+        except Exception as exc:
+            logger.warning("Could not resolve completed archive database: %s", exc)
+
         sync_status_options_from_notion(session, settings, now)
         for batch in query_all_database_batches(settings):
             sync_run.fetched_count += len(batch)
@@ -300,6 +309,19 @@ def sync_notion_reimbursements(mode: str = "manual", settings=None, session_fact
                 data = normalize_notion_page(page, settings)
                 seen_page_ids.add(data.notion_page_id)
                 apply_record_data(session, data, sync_run, now, today)
+                if maybe_move_completed_board_record(
+                    data,
+                    page,
+                    notion=notion,
+                    archive_database_id=archive_database_id,
+                ):
+                    record = session.scalar(
+                        select(ReimbursementRecord).where(
+                            ReimbursementRecord.notion_page_id == data.notion_page_id
+                        )
+                    )
+                    if record:
+                        record.is_archived = True
                 archive_action = archive_done_record(session, data, settings=settings)
                 if archive_action and archive_action.status == "success":
                     record = session.scalar(

@@ -1,4 +1,5 @@
 import asyncio
+import concurrent.futures
 import logging
 import time
 from pathlib import Path
@@ -126,12 +127,23 @@ async def download_media_async(
 def download_media(media_items: list[dict], download_dir: str) -> list[dict]:
     """Download media items concurrently (sync wrapper).
 
-    For callers already inside an event loop, use :func:`download_media_async`
-    directly to avoid nesting issues.
+    Safe to call from a running event loop (for example FastAPI ``async``
+    routes). For callers that are already async, prefer
+    :func:`download_media_async`.
     """
     if not media_items:
         return []
-    return asyncio.run(download_media_async(media_items, download_dir))
+
+    def _run() -> list[dict]:
+        return asyncio.run(download_media_async(media_items, download_dir))
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return _run()
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(_run).result()
 
 
 # ── file utilities ────────────────────────────────────────────────────────

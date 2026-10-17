@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}停滞预警 - Notion 报销后台{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">工作台 / 停滞预警</p>
+    <h1>停滞预警</h1>
+    <p class="page-subtitle">只预警当前停在步骤 {{ stale_steps_label }}、且已满 {{ stale_days }} 天没有状态推进的报销单。列表按状态步骤排序，同一步骤内按停滞天数从高到低；勾选后可导出 Excel，发票编号只从该条上传的 PDF 中读取（图片等非 PDF 附件会跳过）。</p>
+  </div>
+</section>
+
+<section class="card table-card">
+  <div class="table-card-head warning-table-head">
+    <div>
+      <h2>预警列表</h2>
+      <p>共 {{ items|length }} 条{% if items %} · 按状态步骤和停滞天数排序{% endif %}</p>
+    </div>
+    {% if items %}
+    <div class="warning-actions">
+      <span id="warning-selected-count" class="chip">已选 0 条</span>
+      <form id="warning-export-form" method="post" action="/warnings/export-excel">
+        <button class="btn btn-primary" type="submit">导出 Excel</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if items %}
+  <div id="warning-export-status" class="batch-status warning-export-progress" hidden>
+    <div class="batch-status-text">导出 Excel：等待开始</div>
+    <progress value="0" max="1"></progress>
+    <div class="batch-status-files"></div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table warning-table">
+      <colgroup>
+        <col class="col-check">
+        <col class="col-number">
+        <col class="col-title">
+        <col class="col-status">
+        <col class="col-amount">
+        <col class="col-applicant">
+        <col class="col-reimbursed">
+        <col class="col-date">
+        <col class="col-stale">
+        <col class="col-actions">
+      </colgroup>
+      <thead>
+        <tr>
+          <th class="col-check">
+            <input type="checkbox" id="warning-select-all" data-select-all="notion_page_ids" aria-label="全选">
+          </th>
+          <th>编号</th>
+          <th>名称</th>
+          <th>状态</th>
+          <th>金额</th>
+          <th>申请人</th>
+          <th>报销给谁</th>
+          <th>最近状态变更</th>
+          <th>停滞天数</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td class="col-check">
+            <input type="checkbox" name="notion_page_ids" value="{{ item.record.notion_page_id }}" form="warning-export-form">
+          </td>
+          <td class="cell-number" title="{{ item.record.number or '' }}">{{ item.record.number or "—" }}</td>
+          <td>{{ item.record.title or "" }}</td>
+          <td>
+            <form method="post" action="/actions/status-update" class="status-editor">
+              <input type="hidden" name="notion_page_id" value="{{ item.record.notion_page_id }}">
+              <input type="hidden" name="expected_old_status" value="{{ item.record.status or '' }}">
+              <input type="hidden" name="redirect_to" value="{{ request.url.path }}">
+              <select name="new_status" aria-label="修改状态" class="status-select {{ item.record.status|status_class }}">
+                {% for status in statuses %}
+                <option value="{{ status.status_name }}" {% if status.status_name == item.record.status %}selected{% endif %}>{{ status.status_name }}</option>
+                {% endfor %}
+              </select>
+              <button class="btn btn-sm btn-secondary" type="submit">保存</button>
+            </form>
+          </td>
+          <td class="num">{{ item.record.amount|money if item.record.amount is not none else "—" }}</td>
+          <td class="cell-person">{{ item.record.applicant or "—" }}</td>
+          <td class="cell-person">{{ item.record.reimbursed_to or "—" }}</td>
+          <td class="cell-muted">{{ item.last_progress_date }}</td>
+          <td class="stale-days">{{ item.stale_days }} 天</td>
+          <td>
+            <div class="row-actions">
+              <a class="table-link" href="/records/{{ item.record.notion_page_id }}">详情</a>
+              {% if item.record.notion_url %}
+              <a class="table-link" href="{{ item.record.notion_url }}" target="_blank" rel="noreferrer">Notion</a>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M20 6 9 17l-5-5"></path>
+    </svg>
+    <h3>暂无停滞预警</h3>
+    <p>当前没有超过 {{ stale_days }} 天未推进、且停在步骤 {{ stale_steps_label }} 的报销单。</p>
+    <a class="btn btn-secondary" href="/records">返回清单</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

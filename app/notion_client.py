@@ -193,30 +193,207 @@ def update_page_status(
     property_type="select",
 ):
     """Update a page's status property with retry on 429."""
+    notion_type = "status" if property_type == "status" else "select"
+    properties = {
+        status_property_name: {
+            notion_type: {
+                "name": status_processed,
+            }
+        }
+    }
+    _update_page_properties(notion, page_id, properties)
+
+
+def update_page_text_property(
+    notion,
+    page_id,
+    property_name,
+    text,
+    property_type="rich_text",
+):
+    """Update a rich_text or title property with retry on 429."""
+    content = (text or "")[:2000]
+    if property_type == "title":
+        value = {"title": [{"type": "text", "text": {"content": content}}]}
+    else:
+        value = {"rich_text": [{"type": "text", "text": {"content": content}}]}
+    _update_page_properties(notion, page_id, {property_name: value})
+
+
+MOVE_API_VERSION = "2025-09-03"
+MOVE_PAGE_API_VERSION = "2026-03-11"
+_DATA_SOURCE_IDS: dict[str, str] = {}
+
+
+def _client_token(notion) -> str:
+    token = getattr(getattr(notion, "options", None), "auth", None)
+    if not isinstance(token, str) or not token:
+        raise RuntimeError("Notion client has no auth token")
+    return token
+
+
+def _versioned_request(
+    method: str,
+    url: str,
+    *,
+    token: str,
+    version: str = MOVE_API_VERSION,
+    json_body: dict | None = None,
+) -> dict:
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Notion-Version": version,
+        "Content-Type": "application/json",
+    }
     max_retries = 3
     backoff = 1.0
-    notion_type = "status" if property_type == "status" else "select"
-
+    last_error: Exception | None = None
     for attempt in range(max_retries):
         try:
-            notion.pages.update(
-                page_id=page_id,
-                properties={
-                    status_property_name: {
-                        notion_type: {
-                            "name": status_processed,
-                        }
-                    }
-                },
+            response = httpx.request(
+                method,
+                url,
+                headers=headers,
+                json=json_body,
+                timeout=60.0,
             )
-            return
+        except httpx.HTTPError as exc:
+            last_error = exc
+            if attempt < max_retries - 1:
+                time.sleep(backoff * (2 ** attempt))
+                continue
+            raise
+        if response.status_code == 429 and attempt < max_retries - 1:
+            wait = backoff * (2 ** attempt)
+            logger.warning(
+                "Notion API rate limited (429) on page move, retrying in %.1fs...",
+                wait,
+            )
+            time.sleep(wait)
+            continue
+        if response.status_code >= 400:
+            try:
+                payload = response.json()
+                message = payload.get("message") or response.text
+            except Exception:
+                message = response.text
+            raise RuntimeError(
+                f"Notion {method} {url} failed ({response.status_code}): {message}"
+            )
+        if not response.content:
+            return {}
+        return response.json()
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError("Notion request failed")
+
+
+def get_database_data_source_id(notion, database_id: str) -> str:
+    """Return the first data source ID under a Notion database container."""
+    database_id = normalize_database_id(database_id)
+    cached = _DATA_SOURCE_IDS.get(database_id)
+    if cached:
+        return cached
+    token = _client_token(notion)
+    payload = None
+    last_error: Exception | None = None
+    for version in (MOVE_API_VERSION, MOVE_PAGE_API_VERSION):
+        try:
+            candidate = _versioned_request(
+                "GET",
+                f"https://api.notion.com/v1/databases/{database_id}",
+                token=token,
+                version=version,
+            )
+        except Exception as exc:
+            last_error = exc
+            continue
+        payload = candidate
+        if candidate.get("data_sources"):
+            break
+    if payload is None:
+        raise last_error or RuntimeError(f"Could not retrieve database {database_id}")
+    sources = payload.get("data_sources") or []
+    source_id = sources[0].get("id") if sources else None
+    if not source_id:
+        raise RuntimeError(
+            f"Database {database_id} has no data_sources; cannot move pages into it."
+        )
+    source_id = normalize_database_id(source_id)
+    _DATA_SOURCE_IDS[database_id] = source_id
+    return source_id
+
+
+def _parent_matches_destination(page: dict, *, database_id: str, data_source_id: str) -> bool:
+    parent = page.get("parent") or {}
+    dest_db = normalize_database_id(database_id)
+    dest_ds = normalize_database_id(data_source_id)
+    for key in ("database_id", "data_source_id"):
+        value = parent.get(key)
+        if not value:
+            continue
+        normalized = normalize_database_id(value)
+        if normalized in {dest_db, dest_ds}:
+            return True
+    return False
+
+
+def move_page_to_database(notion, page_id, database_id):
+    """Cut a Notion page into another database via POST /v1/pages/{id}/move.
+
+    PATCH /v1/pages cannot change parent. The 2022-06-28 SDK also ignores
+    ``parent``, so a PATCH looked successful while the row stayed put.
+    """
+    database_id = normalize_database_id(database_id)
+    token = _client_token(notion)
+    data_source_id = get_database_data_source_id(notion, database_id)
+    _versioned_request(
+        "POST",
+        f"https://api.notion.com/v1/pages/{page_id}/move",
+        token=token,
+        version=MOVE_PAGE_API_VERSION,
+        json_body={
+            "parent": {
+                "type": "data_source_id",
+                "data_source_id": data_source_id,
+            }
+        },
+    )
+    page = notion.pages.retrieve(page_id=page_id)
+    if not _parent_matches_destination(
+        page,
+        database_id=database_id,
+        data_source_id=data_source_id,
+    ):
+        raise RuntimeError(
+            f"Move API did not change parent of {page_id}; still {page.get('parent')}"
+        )
+    return page
+
+
+
+def _update_page_properties(notion, page_id, properties):
+    return _pages_update_with_retry(notion, page_id, properties=properties)
+
+
+def _pages_update_with_retry(notion, page_id, **kwargs):
+    max_retries = 3
+    backoff = 1.0
+    last_error: Exception | None = None
+    for attempt in range(max_retries):
+        try:
+            return notion.pages.update(page_id=page_id, **kwargs)
         except httpx.HTTPStatusError as exc:
+            last_error = exc
             if exc.response.status_code == 429:
                 wait = backoff * (2 ** attempt)
                 logger.warning(
-                    "Notion API rate limited (429) on status update, retrying in %.1fs...",
+                    "Notion API rate limited (429) on page update, retrying in %.1fs...",
                     wait,
                 )
                 time.sleep(wait)
                 continue
             raise
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError("Notion page update failed")

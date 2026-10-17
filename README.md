@@ -1,9 +1,15 @@
-# Notion 报销工具
+# 基于 AI Agent 的团购报销智能处理系统
 
-从 Notion 报销数据库批量处理附件，并提供本地 Web 后台做同步、查询与操作。
+**2025.12 – 2026.01 · 独立开发**
 
-- **CLI**：直连 Notion，适合一次性批处理（PDF / 发票 / 下载）
-- **Web**：先同步到本地 SQLite，再在页面上查询、改状态、批量处理
+以 AI Agent 为核心、基于 Notion MCP 搭建的团购报销自动化系统，实现从数据拉取、凭证分类、PDF 合成到状态回写的一键触发闭环。
+
+| 维度 | 说明 |
+| --- | --- |
+| **工作流** | 五阶段 Agent 流水线：数据接入 → 属性提取 → 凭证分类 → PDF 合成 → 状态回写；配合批量操作看板，支持合并 PDF 一键生成与处理进度实时查看 |
+| **本地后台** | SQLite 同步 Notion 数据，多维度筛选、状态时间轴追踪，保留版本记录与历史附件 |
+| **模块化架构** | 六个核心模块解耦，通过模式路由切换全流程 PDF / 纯下载 / 发票提取等场景，按需扩展 |
+| **使用方式** | **CLI** 直连 Notion，适合一次性批处理；**Web** 先同步本地库，再在页面上查询、改状态、批量处理 |
 
 ---
 
@@ -61,12 +67,16 @@ Group-Reimbursement/
 │  │  ├─ batch_jobs.py             # 后台异步批任务（复用 processing）
 │  │  ├─ record_queries.py         # 清单筛选与金额搜索
 │  │  ├─ dashboard.py              # 看板统计
+│  │  ├─ stale_records.py          # 停滞预警（步骤 4–7 且超过 N 天无状态推进）
+│  │  ├─ warning_export.py         # 预警勾选导出 Excel（含上传发票编号）
+│  │  ├─ archive_sync.py           # 已完成归档导入；立即同步会一并执行
 │  │  ├─ notion_archive.py         # 可选 done 归档
 │  │  └─ scheduler.py              # 可选定时同步
 │  └─ web/
 │     ├─ app.py                    # FastAPI 应用
 │     ├─ routes_dashboard.py       # /
 │     ├─ routes_records.py         # /records
+│     ├─ routes_warnings.py        # /warnings 停滞预警
 │     ├─ routes_sync.py            # /sync
 │     ├─ routes_actions.py         # 状态更新 / 批处理动作
 │     ├─ routes_downloads.py       # 本地文件下载
@@ -148,6 +158,9 @@ FAPIAO_DIR=data/fapiao
 # 可选
 # ENABLE_BACKEND_SCHEDULER=0
 # ENABLE_NOTION_DONE_ARCHIVE=0
+# STALE_WARNING_DAYS=14
+# STALE_WARNING_STEPS=4,5,6,7
+# STALE_EXCLUDED_STATUSES=
 ```
 
 注意：属性名、状态选项名必须与 Notion 完全一致；不要提交 `.env`。
@@ -172,9 +185,10 @@ uv run python -m app.main server
 
 | 路径 | 功能 |
 | --- | --- |
-| `/` | 看板 |
-| `/records` | 报销清单（金额精确 / ±1 / ±2 搜索） |
-| `/sync` | 同步管理（Notion → SQLite） |
+| `/` | 看板（进行中统计 + 历史已报销条数 / 按月统计） |
+| `/records` | 报销清单（含状态 7；金额精确 / ±1 / ±2 搜索） |
+| `/warnings` | 停滞预警（步骤 4–7，超过 14 天无状态推进；可勾选导出 Excel，发票编号来自上传材料） |
+| `/sync` | 同步管理（一次同步：进行中库 +「报销已完成记录」归档库） |
 
 首次使用先在「同步管理」执行一次同步。
 
@@ -213,12 +227,13 @@ uv run python -m app.main web
 ### pdf
 
 - 查询 `STATUS_TO_PROCESS` 条目 → 下载附件 → 生成 A4 PDF 到 `data/output_pdfs/`
-- 合并为 `merged_all.pdf` → 状态改为 `STATUS_PROCESSED`
+- 按报销人合并为 `merged_{报销人}.pdf` → 状态改为 `STATUS_PROCESSED`
 
 ### fapiao
 
 - 只保留 PDF 到 `data/fapiao/`
 - 生成 `发票发货单整理_YYYY-MM-DD_HH-MM-SS.xlsx`
+- 从发票 PDF 提取发票号，写入 Notion / 本地「编号」
 - 不改 Notion 状态
 
 ### download
@@ -257,7 +272,7 @@ uv run scripts/clear_data.py --yes         # 清空 data/（含本地库）
   确认终端仍有 `Uvicorn running on http://127.0.0.1:8000`；关掉终端会一并停服。
 
 - **清单是空的**  
-  先到 `/sync` 执行一次同步。
+  先到 `/sync` 执行一次同步。步骤 8 和已归档单据不在报销清单，请看看板「历史已报销」。
 
 ---
 

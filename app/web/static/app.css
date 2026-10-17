@@ -104,6 +104,78 @@ a {
   margin-top: 8px;
 }
 
+a.metric {
+  color: inherit;
+}
+
+a.metric:hover {
+  border-color: #1769d1;
+}
+
+.metric-warning {
+  background: #fffbeb;
+  border-color: #f0b429;
+}
+
+.metric-success {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+
+.metric-success strong {
+  color: #166534;
+}
+
+.warning-note {
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  border-radius: 8px;
+  color: #7a5b20;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+}
+
+.stale-days {
+  color: #b45309;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+tr.stale-row td {
+  background: #fffdf8;
+}
+
+.warning-note-error {
+  background: #fff1f2;
+  border-color: #fda4af;
+  color: #9f1239;
+}
+
+.warning-toolbar {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.warning-export-progress {
+  margin: 0 0 12px;
+  max-width: 640px;
+}
+
+.warning-export-progress progress {
+  height: 10px;
+  max-width: 640px;
+}
+
+.col-check {
+  width: 36px;
+}
+
+.col-check input {
+  margin: 0;
+}
+
 .panel {
   margin-bottom: 16px;
   overflow-x: auto;
@@ -112,6 +184,26 @@ a {
 .panel h2 {
   font-size: 18px;
   margin: 0 0 12px;
+}
+
+.sync-runs-table {
+  width: 100%;
+}
+
+.sync-runs-table .col-fit,
+.sync-runs-table .col-num {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.sync-runs-table .col-num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.sync-runs-table .col-error {
+  min-width: 8em;
+  overflow-wrap: anywhere;
 }
 
 table {

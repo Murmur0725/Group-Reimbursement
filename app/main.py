@@ -37,7 +37,9 @@ def run_web_server(host="127.0.0.1", port=8000):
         print("  uv sync")
         return 1
 
-    uvicorn.run("app.web.app:app", host=host, port=port)
+    print(f"Starting web server at http://{host}:{port} ...", flush=True)
+    print("First launch may take a while if the project is on iCloud.", flush=True)
+    uvicorn.run("app.web.app:app", host=host, port=port, log_level="info")
     return 0
 
 

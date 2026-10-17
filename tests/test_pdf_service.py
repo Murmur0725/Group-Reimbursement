@@ -5,7 +5,7 @@ from pathlib import Path
 from pypdf import PdfReader
 from reportlab.pdfgen import canvas
 
-from app.pdf_service import is_pdf_file, merge_pdfs
+from app.pdf_service import is_pdf_file, merge_pdfs, merge_pdfs_by_reimburse_to, parse_record_pdf_filename
 
 
 def _create_test_pdf(path: Path, text: str, pages: int = 1) -> None:
@@ -40,6 +40,28 @@ class MergePdfsTests(unittest.TestCase):
             self.assertTrue(merged.exists())
             reader = PdfReader(str(merged))
             self.assertEqual(len(reader.pages), 0)
+
+    def test_parse_record_pdf_filename(self):
+        parsed = parse_record_pdf_filename("Heyue Li_8_定制亚克力.pdf")
+        self.assertEqual(parsed["reimburse_to"], "Heyue Li")
+        self.assertEqual(parsed["number"], "8")
+        self.assertEqual(parsed["name"], "定制亚克力")
+
+    def test_merge_pdfs_by_reimburse_to(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            a1 = tmp_path / "Alice_1_item.pdf"
+            a2 = tmp_path / "Alice_2_item.pdf"
+            b1 = tmp_path / "Bob_3_item.pdf"
+            _create_test_pdf(a1, "a1", pages=1)
+            _create_test_pdf(a2, "a2", pages=2)
+            _create_test_pdf(b1, "b1", pages=1)
+
+            merged_paths = merge_pdfs_by_reimburse_to([a1, a2, b1], tmp_path)
+            names = sorted(path.name for path in merged_paths)
+            self.assertEqual(names, ["merged_Alice.pdf", "merged_Bob.pdf"])
+            self.assertEqual(len(PdfReader(str(tmp_path / "merged_Alice.pdf")).pages), 3)
+            self.assertEqual(len(PdfReader(str(tmp_path / "merged_Bob.pdf")).pages), 1)
 
 
 class PdfServiceTests(unittest.TestCase):

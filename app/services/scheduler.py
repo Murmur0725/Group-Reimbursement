@@ -1,7 +1,7 @@
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from app.services.notion_sync import sync_notion_reimbursements
+from app.services.archive_sync import sync_all_reimbursements
 
 _scheduler: BackgroundScheduler | None = None
 
@@ -14,7 +14,7 @@ def start_scheduler():
     scheduler = BackgroundScheduler(timezone="Asia/Shanghai")
     for hour in (9, 13, 18, 22):
         scheduler.add_job(
-            sync_notion_reimbursements,
+            sync_all_reimbursements,
             CronTrigger(hour=hour, minute=0),
             kwargs={"mode": "scheduled"},
             id=f"notion_sync_{hour}",

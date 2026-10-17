@@ -12,6 +12,14 @@
     <dt>处理数量</dt><dd>{{ result.processed_count }}</dd>
     <dt>跳过数量</dt><dd>{{ result.skipped_count }}</dd>
   </dl>
+  {% if result.notes %}
+  <h2>核对与未写入</h2>
+  <ul>
+    {% for note in result.notes %}
+    <li>{{ note }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
 </section>
 
 <section class="panel">

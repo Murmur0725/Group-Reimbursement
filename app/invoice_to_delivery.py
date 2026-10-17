@@ -15,13 +15,22 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 from openpyxl import Workbook
-from openpyxl.styles import Font
+from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
 
-from app.invoice_parser import InvoiceItem, parse_all_invoices
+from app.invoice_parser import (
+    InvoiceItem,
+    InvoiceParseIssue,
+    invoice_check_messages,
+    list_pdf_paths,
+    parse_invoice_files,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -55,8 +64,28 @@ COLUMNS = [
     "备注",
 ]
 
+ISSUES_COLUMNS = ["文件名", "类型", "说明"]
+WARNING_FILL = PatternFill(start_color="FFC7CE", end_color="FFC7CE", fill_type="solid")
+WARNING_FONT = Font(color="9C0006")
+_AMOUNT_CHECK_TOLERANCE = 0.5
+ISSUES_SHEET_TITLE = "未写入或异常"
 
-def item_to_row(invoice_no: str | None, seller: str | None, item: InvoiceItem) -> list:
+
+@dataclass
+class DeliveryExcelResult:
+    path: Path
+    item_count: int
+    invoice_count: int
+    skipped: list[InvoiceParseIssue] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+
+def item_to_row(
+    invoice_no: str | None,
+    seller: str | None,
+    item: InvoiceItem,
+    remark: str = "",
+) -> list:
     """Convert one invoice item into a delivery-order row."""
     # Use the tax-inclusive unit price so that 单价 * 数量 == 价税合计.
     unit_price = item.tax_inclusive_unit_price
@@ -75,7 +104,7 @@ def item_to_row(invoice_no: str | None, seller: str | None, item: InvoiceItem) -
         "",  # 收货地址
         "",  # 使用用途
         invoice_no or "",  # 发票号
-        "",  # 备注
+        remark,  # 备注
     ]
 
 
@@ -117,15 +146,93 @@ def remove_previous_delivery_files(directory: str | os.PathLike) -> int:
     return removed
 
 
+def _resolved_key(path: str | os.PathLike) -> str:
+    return str(Path(path).resolve())
+
+
+def _unique_messages(messages: Iterable[str]) -> list[str]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for message in messages:
+        if not message or message in seen:
+            continue
+        seen.add(message)
+        result.append(message)
+    return result
+
+
+def _autosize_worksheet(worksheet) -> None:
+    for column_cells in worksheet.columns:
+        max_length = 0
+        column_letter = get_column_letter(column_cells[0].column)
+        for cell in column_cells:
+            value = cell.value
+            if value is not None:
+                max_length = max(max_length, len(str(value)))
+        worksheet.column_dimensions[column_letter].width = min(max_length + 2, 60)
+
+
+def _issue_kind(reason: str) -> str:
+    if reason == "非发票 PDF":
+        return "非发票 PDF"
+    if reason.startswith("未识别"):
+        return "未识别到明细"
+    return "解析失败"
+
+
 def generate_delivery_excel(
     pdf_dir: str | os.PathLike,
     output_path: str | os.PathLike,
-) -> Path:
-    """Parse all invoices in ``pdf_dir`` and write the delivery-order Excel."""
+    *,
+    pdf_paths: Sequence[str | os.PathLike] | None = None,
+    amount_checks: Sequence[tuple[str, float | None, Sequence[str | os.PathLike]]] | None = None,
+) -> DeliveryExcelResult:
+    """Parse the given invoice PDFs (or all PDFs in ``pdf_dir``) and write Excel."""
     pdf_dir = Path(pdf_dir)
     output_path = Path(output_path)
+    paths = list(pdf_paths) if pdf_paths is not None else list_pdf_paths(pdf_dir)
 
-    invoices = parse_all_invoices(pdf_dir)
+    invoices, skipped = parse_invoice_files(paths)
+    invoices_by_path = {
+        _resolved_key(invoice.source_path): invoice
+        for invoice in invoices
+        if invoice.source_path is not None
+    }
+    skipped_keys = {_resolved_key(issue.path) for issue in skipped if issue.path is not None}
+
+    path_remarks: dict[str, list[str]] = {}
+    warnings: list[str] = []
+    for invoice in invoices:
+        messages = invoice_check_messages(invoice)
+        warnings.extend(messages)
+        if messages and invoice.source_path is not None:
+            path_remarks.setdefault(_resolved_key(invoice.source_path), []).extend(messages)
+
+    if amount_checks:
+        for label, expected, check_paths in amount_checks:
+            if expected is None:
+                continue
+            resolved_paths = [Path(path) for path in check_paths]
+            if not resolved_paths:
+                continue
+            keys = [_resolved_key(path) for path in resolved_paths]
+            if any(key in skipped_keys or key not in invoices_by_path for key in keys):
+                continue
+            group = [invoices_by_path[key] for key in keys]
+            total = round(
+                sum(item.total for invoice in group for item in invoice.items),
+                2,
+            )
+            expected_amount = round(float(expected), 2)
+            if abs(total - expected_amount) > _AMOUNT_CHECK_TOLERANCE:
+                message = (
+                    f"{label}：票面价税合计 {total:.2f} 与报销金额 {expected_amount:.2f} 不符"
+                )
+                warnings.append(message)
+                for key in keys:
+                    path_remarks.setdefault(key, []).append(message)
+
+    warnings = _unique_messages(warnings)
 
     workbook = Workbook()
     worksheet = workbook.active
@@ -133,33 +240,48 @@ def generate_delivery_excel(
         raise RuntimeError("Failed to create worksheet")
     worksheet.title = "发票发货单"
 
-    # Header row
     worksheet.append(COLUMNS)
     header_font = Font(bold=True)
     for cell in worksheet[1]:
         cell.font = header_font
 
-    # Data rows
+    item_count = 0
     for invoice in invoices:
+        remark = ""
+        if invoice.source_path is not None:
+            remark = "；".join(_unique_messages(path_remarks.get(_resolved_key(invoice.source_path), [])))
         for item in invoice.items:
-            worksheet.append(item_to_row(invoice.invoice_no, invoice.seller, item))
+            worksheet.append(item_to_row(invoice.invoice_no, invoice.seller, item, remark))
+            item_count += 1
+            if remark:
+                for cell in worksheet[worksheet.max_row]:
+                    cell.fill = WARNING_FILL
+                    cell.font = WARNING_FONT
 
-    # Auto-adjust column widths for readability.
-    for column in worksheet.columns:
-        max_length = 0
-        column_letter = column[0].column_letter
-        for cell in column:
-            value = cell.value
-            if value is not None:
-                max_length = max(max_length, len(str(value)))
-        worksheet.column_dimensions[column_letter].width = min(max_length + 2, 60)
+    _autosize_worksheet(worksheet)
 
-    # Remove previously generated delivery-order files so only the latest one remains.
+    if skipped or warnings:
+        issues_sheet = workbook.create_sheet(ISSUES_SHEET_TITLE)
+        issues_sheet.append(ISSUES_COLUMNS)
+        for cell in issues_sheet[1]:
+            cell.font = header_font
+        for issue in skipped:
+            issues_sheet.append([issue.file_name, _issue_kind(issue.reason), issue.reason])
+        for warning in warnings:
+            issues_sheet.append(["", "核对异常", warning])
+        _autosize_worksheet(issues_sheet)
+
     remove_previous_delivery_files(output_path.parent)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     workbook.save(str(output_path))
-    return output_path
+    return DeliveryExcelResult(
+        path=output_path,
+        item_count=item_count,
+        invoice_count=len(invoices),
+        skipped=skipped,
+        warnings=warnings,
+    )
 
 
 def delivery_main(argv: list[str] | None = None) -> int:
@@ -183,7 +305,16 @@ def delivery_main(argv: list[str] | None = None) -> int:
 
     try:
         result = generate_delivery_excel(pdf_dir, output_path)
-        logger.info("Generated delivery order: %s", result)
+        logger.info(
+            "Generated delivery order: %s (%s rows, %s invoices)",
+            result.path,
+            result.item_count,
+            result.invoice_count,
+        )
+        for issue in result.skipped:
+            logger.warning("Skipped %s: %s", issue.file_name, issue.reason)
+        for warning in result.warnings:
+            logger.warning("Check: %s", warning)
     except Exception as exc:
         logger.error("Failed to generate delivery order: %s", exc)
         return 1

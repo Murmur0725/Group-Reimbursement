@@ -21,7 +21,7 @@ router = APIRouter(prefix="/actions")
 
 @router.post("/batch-jobs/{kind}")
 def start_batch_job(kind: str, background_tasks: BackgroundTasks):
-    if kind not in {"pdf", "intake"}:
+    if kind not in {"pdf", "intake", "numbers"}:
         raise HTTPException(status_code=404, detail="Unknown batch job kind")
     job = create_batch_job(kind)
     background_tasks.add_task(run_batch_job, job["id"], kind)

@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 from app.config import check_dependencies, ensure_data_directories, init_config, load_settings
-from app.pdf_service import build_pdf_filename
+from app.pdf_service import build_pdf_filename, resolve_reimburse_to
 
 logger = logging.getLogger(__name__)
 
@@ -15,9 +15,10 @@ logger = logging.getLogger(__name__)
 def process_fapiao(downloaded_items, settings, page_id):
     """Fapiao mode: keep only PDFs, move to fapiao_dir, do not update status."""
     from app.downloader import resolve_download_path
-    from app.invoice_to_delivery import default_delivery_excel_path, generate_delivery_excel
+    from app.invoice_parser import is_excluded_invoice_filename
 
     pdf_count = 0
+    saved_paths = []
     for item in downloaded_items:
         try:
             if item["type"] != "pdf":
@@ -31,22 +32,41 @@ def process_fapiao(downloaded_items, settings, page_id):
             )
             item["path"].replace(target_path)
             logger.info("Saved PDF to fapiao folder: %s", target_path)
+            saved_paths.append(target_path)
             pdf_count += 1
         except Exception as exc:
             logger.warning("Could not handle file %s: %s", item["path"], exc)
 
     if pdf_count == 0:
         logger.info("No PDF files found for this item.")
-        return 0
+        return []
 
+    invoice_paths = [path for path in saved_paths if not is_excluded_invoice_filename(path.name)]
     try:
-        output_path = default_delivery_excel_path(settings.fapiao_dir)
-        generate_delivery_excel(settings.fapiao_dir, output_path)
-        logger.info("Updated delivery order Excel: %s", output_path)
-    except Exception as exc:
-        logger.warning("Could not update delivery order Excel: %s", exc)
+        from app.services.processing import write_invoice_numbers
+        from app.notion_client import create_client, get_database_property_type
 
-    return 1
+        token = getattr(settings, "notion_token", None)
+        if invoice_paths and isinstance(token, str) and token:
+            notion = create_client(token)
+            property_type = get_database_property_type(
+                notion,
+                settings.notion_page_id,
+                settings.number_property_name,
+            ) or "rich_text"
+            value = write_invoice_numbers(
+                page_id,
+                invoice_paths,
+                settings=settings,
+                notion=notion,
+                number_property_type=property_type,
+            )
+            if value:
+                logger.info("Wrote invoice number(s) to 编号 for %s: %s", page_id, value)
+    except Exception as exc:
+        logger.warning("Could not write invoice numbers for %s: %s", page_id, exc)
+
+    return saved_paths
 
 
 def process_download():
@@ -77,14 +97,16 @@ def process_pdf(downloaded_items, settings, number, reimburse_to, name, label_te
 def run_batch(results, settings):
     """Process a single batch of Notion pages.
 
-    Returns a tuple of (processed_count, generated_pdfs), where generated_pdfs
-    is a list of (page_id, pdf_path) for pdf mode.
+    Returns a tuple of (processed_count, generated_pdfs, fapiao_paths).
+    generated_pdfs is a list of (page_id, pdf_path) for pdf mode.
+    fapiao_paths is the invoice PDFs saved in this batch for fapiao mode.
     """
     from app.downloader import download_media
     from app.notion_client import extract_property_value
 
     batch_count = 0
     generated_pdfs = []
+    fapiao_paths = []
     for page in results:
         page_id = page["id"]
 
@@ -97,8 +119,7 @@ def run_batch(results, settings):
             number = "NoNum"
         if not name:
             name = "NoName"
-        if not reimburse_to:
-            reimburse_to = "mirna"
+        reimburse_to = resolve_reimburse_to(reimburse_to)
 
         label_text = f"{reimburse_to}_{number}_{name}"
         logger.info("Processing: [%s] (%s files)", label_text, len(files) if files else 0)
@@ -113,7 +134,10 @@ def run_batch(results, settings):
             continue
 
         if settings.mode == "fapiao":
-            batch_count += process_fapiao(downloaded_items, settings, page_id)
+            saved_paths = process_fapiao(downloaded_items, settings, page_id)
+            if saved_paths:
+                batch_count += 1
+                fapiao_paths.extend(saved_paths)
         elif settings.mode == "download":
             batch_count += process_download()
         else:
@@ -128,7 +152,7 @@ def run_batch(results, settings):
             generated_pdfs.append((page_id, pdf_path))
             batch_count += 1
 
-    return batch_count, generated_pdfs
+    return batch_count, generated_pdfs, fapiao_paths
 
 
 def run_processor(mode_override=None):
@@ -164,25 +188,50 @@ def run_processor(mode_override=None):
 
         processed_count = 0
         all_generated_pdfs = []
+        all_fapiao_paths = []
 
         for results in query_database_batches(settings):
             logger.info("Found %s items to process in this batch.", len(results))
-            batch_count, batch_pdfs = run_batch(results, settings)
+            batch_count, batch_pdfs, batch_fapiao = run_batch(results, settings)
             processed_count += batch_count
             all_generated_pdfs.extend(batch_pdfs)
+            all_fapiao_paths.extend(batch_fapiao)
 
         logger.info("Processing complete. %s items processed.", processed_count)
 
+        if settings.mode == "fapiao" and all_fapiao_paths:
+            from app.invoice_to_delivery import default_delivery_excel_path, generate_delivery_excel
+
+            output_path = default_delivery_excel_path(settings.fapiao_dir)
+            try:
+                excel = generate_delivery_excel(
+                    settings.fapiao_dir,
+                    output_path,
+                    pdf_paths=all_fapiao_paths,
+                )
+                logger.info(
+                    "Generated delivery order: %s (%s rows, %s invoices)",
+                    excel.path,
+                    excel.item_count,
+                    excel.invoice_count,
+                )
+                for issue in excel.skipped:
+                    logger.warning("Skipped %s: %s", issue.file_name, issue.reason)
+                for warning in excel.warnings:
+                    logger.warning("Check: %s", warning)
+            except Exception as exc:
+                logger.warning("Could not update delivery order Excel: %s", exc)
+
         if settings.mode == "pdf" and all_generated_pdfs:
             from app.notion_client import update_page_status
-            from app.pdf_service import merge_pdfs
+            from app.pdf_service import merge_pdfs_by_reimburse_to
 
-            merged_path = settings.output_dir / "merged_all.pdf"
-            merge_pdfs(
+            merged_paths = merge_pdfs_by_reimburse_to(
                 [pdf_path for _, pdf_path in all_generated_pdfs],
-                merged_path,
+                settings.output_dir,
             )
-            logger.info("Generated merged PDF: %s", merged_path)
+            for merged_path in merged_paths:
+                logger.info("Generated merged PDF: %s", merged_path)
 
             logger.info("Updating Notion statuses...")
             logger.warning("Notion API limitations prevent uploading local files.")
