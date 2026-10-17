@@ -180,7 +180,7 @@ def _run_intake_job(job_id: str):
                 job_id,
                 processed=processed,
                 skipped=skipped,
-                message="正在下载发票并写入编号。",
+                message="正在下载发票并写入发票号。",
             )
 
         result = generate_fapiao_delivery_from_records(
@@ -221,7 +221,7 @@ def _run_numbers_job(job_id: str):
                 job_id,
                 processed=processed,
                 skipped=skipped,
-                message="正在读取发票号并写入编号。",
+                message="正在读取发票号并写入记录。",
             )
 
         result = read_invoice_numbers_from_records(

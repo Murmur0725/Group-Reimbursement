@@ -30,7 +30,7 @@
       </div>
       <div class="card-body">
         <dl class="detail-list">
-          <dt>编号</dt><dd>{{ record.number or "—" }}</dd>
+          <dt>发票号</dt><dd>{{ record.number or "—" }}</dd>
           <dt>金额</dt><dd>¥{{ record.amount|money if record.amount is not none else "—" }}</dd>
           <dt>申请人</dt><dd>{{ record.applicant or "—" }}</dd>
           <dt>报销给谁</dt><dd>{{ record.reimbursed_to or "—" }}</dd>

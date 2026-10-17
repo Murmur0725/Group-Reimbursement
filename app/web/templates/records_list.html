@@ -22,7 +22,7 @@
             <circle cx="11" cy="11" r="7"></circle>
             <path d="m20 20-3.5-3.5"></path>
           </svg>
-          <input id="filter-q" name="q" value="{{ q }}" placeholder="名称或编号" autocomplete="off">
+          <input id="filter-q" name="q" value="{{ q }}" placeholder="名称或发票号" autocomplete="off">
         </div>
       </div>
 
@@ -129,7 +129,7 @@
     </form>
 
     <form method="post" action="/actions/batch-jobs/numbers" class="batch-job-form" data-job-url="/actions/batch-jobs/numbers" data-status-target="batch-status-numbers">
-      <button class="btn btn-secondary" type="submit" title="读取清单里状态 2–7 中编号为空的条目，从发票 PDF 补全编号">
+      <button class="btn btn-secondary" type="submit" title="读取清单里状态 2–7 中发票号为空的条目，从发票 PDF 补全发票号">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
           <path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"></path>
         </svg>
@@ -156,8 +156,8 @@
     <summary>操作说明</summary>
     <ul>
       <li><strong>生成PDF并更新状态</strong>：处理 {{ pdf_status }}，按报销人合并 PDF 后更新为 {{ pdf_status_processed }}。</li>
-      <li><strong>生成入库信息</strong>：处理 {{ fapiao_status }}，本批发票生成一张入库表，核对发票号与金额，同时把发票号写入编号。</li>
-      <li><strong>读取发票号</strong>：读取清单里状态 2–7 中编号为空的条目，从发票 PDF 补全编号；已归档和状态 8 不读，也不生成入库表、不改状态。</li>
+      <li><strong>生成入库信息</strong>：处理 {{ fapiao_status }}，本批发票生成一张入库表，核对发票号与金额，同时把发票号写入记录。</li>
+      <li><strong>读取发票号</strong>：读取清单里状态 2–7 中发票号为空的条目，从发票 PDF 补全发票号；已归档和状态 8 不读，也不生成入库表、不改状态。</li>
       <li><strong>清空本地Data</strong>：清空 data 子目录内容，保留数据库文件。</li>
     </ul>
   </details>
@@ -235,7 +235,7 @@
       </colgroup>
       <thead>
         <tr>
-          <th>编号</th>
+          <th>发票号</th>
           <th>名称</th>
           <th class="col-status">状态</th>
           <th class="col-amount">金额</th>

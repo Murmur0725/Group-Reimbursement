@@ -5,7 +5,7 @@
   <div>
     <p class="eyebrow">工作台 / 停滞预警</p>
     <h1>停滞预警</h1>
-    <p class="page-subtitle">只预警当前停在步骤 {{ stale_steps_label }}、且已满 {{ stale_days }} 天没有状态推进的报销单。列表按状态步骤排序，同一步骤内按停滞天数从高到低；勾选后可导出 Excel，发票编号只从该条上传的 PDF 中读取（图片等非 PDF 附件会跳过）。</p>
+    <p class="page-subtitle">只预警当前停在步骤 {{ stale_steps_label }}、且已满 {{ stale_days }} 天没有状态推进的报销单。列表按状态步骤排序，同一步骤内按停滞天数从高到低；勾选后可导出 Excel，发票号只从该条上传的 PDF 中读取（图片等非 PDF 附件会跳过）。</p>
   </div>
 </section>
 
@@ -51,7 +51,7 @@
           <th class="col-check">
             <input type="checkbox" id="warning-select-all" data-select-all="notion_page_ids" aria-label="全选">
           </th>
-          <th>编号</th>
+          <th>发票号</th>
           <th>名称</th>
           <th>状态</th>
           <th>金额</th>

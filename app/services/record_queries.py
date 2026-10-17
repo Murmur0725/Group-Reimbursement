@@ -120,7 +120,7 @@ def records_missing_number_filter(
     min_step: int = INVOICE_NUMBER_MIN_STEP,
     max_step: int = LIST_MAX_STEP,
 ):
-    """Live-board rows from step 2 through 7 whose 编号 is still empty."""
+    """Live-board rows from step 2 through 7 whose invoice number is still empty."""
     status_number = status_step_sql()
     done_name = get_done_status_name().strip().lower()
     return and_(
@@ -141,7 +141,7 @@ def get_records_missing_number(
     min_step: int = INVOICE_NUMBER_MIN_STEP,
     max_step: int = LIST_MAX_STEP,
 ):
-    """Records visible on /records that still have no 编号, including status 7."""
+    """Records visible on /records that still have no invoice number, including status 7."""
     status_number = status_step_sql()
     return session.scalars(
         select(ReimbursementRecord)

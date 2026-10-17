@@ -1,6 +1,6 @@
 # 团购报销本地后台
 
-基于 Notion 数据库的本地报销处理工具：同步报销单到 SQLite，下载附件、合成 PDF、解析发票、生成入库 Excel，并把状态和编号写回 Notion。
+基于 Notion 数据库的本地报销处理工具：同步报销单到 SQLite，下载附件、合成 PDF、解析发票、生成入库 Excel，并把状态和发票号写回 Notion。
 
 项目现在是 **Web-only**：只有一个 Web 入口，日常操作通过清单页的 4 个按钮完成，不再保留 CLI 菜单和子命令。
 
@@ -26,12 +26,12 @@
 2. **生成入库信息**
    - 处理 `INTAKE_SOURCE_STATUS` 的记录
    - 下载发票 PDF 到 `data/fapiao/`
-   - 解析发票号写入 Notion「编号」和本地库
+   - 解析发票号写入 Notion 的发票号属性（`NUMBER_PROPERTY_NAME`，当前为「编号」）和本地库
    - 生成一张「发票发货单整理」Excel，含金额核对和异常表
 
 3. **读取发票号**
-   - 读取状态 2–7 中**编号为空**的记录
-   - 从发票 PDF 补全编号，已有编号的记录不重复处理
+   - 读取状态 2–7 中**发票号为空**的记录
+   - 从发票 PDF 补全发票号，已有发票号的记录不重复处理
    - 已归档、状态 8、done 不读
 
 4. **清空本地Data**
@@ -66,7 +66,7 @@ Group-Reimbursement/
 │  │  ├─ archive_sync.py       # 已完成库 → SQLite
 │  │  ├─ record_domain.py      # hash / version / status event
 │  │  ├─ status_update.py      # 状态回写 + 审计 + 8+ 移库
-│  │  ├─ record_queries.py     # 筛选 / 金额搜索 / 缺编号查询
+│  │  ├─ record_queries.py     # 筛选 / 金额搜索 / 缺发票号查询
 │  │  ├─ dashboard.py          # 看板统计
 │  │  ├─ stale_records.py      # 停滞预警
 │  │  ├─ warning_export.py     # 预警 Excel 导出

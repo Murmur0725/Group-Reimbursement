@@ -146,7 +146,7 @@ def write_invoice_numbers(
     notion=None,
     number_property_type: str = "rich_text",
 ) -> str | None:
-    """Write extracted invoice numbers to Notion 编号 and the local record."""
+    """Write extracted invoice numbers to the Notion number property and the local record."""
     numbers = invoice_numbers_from_paths(pdf_paths)
     if not numbers:
         return None
@@ -223,7 +223,7 @@ def _number_property_type(notion, settings) -> str:
             or "rich_text"
         )
     except Exception as exc:
-        logger.warning("Could not read 编号 property type: %s", exc)
+        logger.warning("Could not read number property type: %s", exc)
         return "rich_text"
 
 
@@ -259,7 +259,7 @@ def read_invoice_numbers_from_records(
     *,
     on_progress=None,
 ) -> ProcessingResult:
-    """Read invoice numbers from uploaded PDFs and write them to 编号."""
+    """Read invoice numbers from uploaded PDFs and write them to the invoice-number property."""
     from app.invoice_parser import is_excluded_invoice_filename
 
     init_config()
@@ -304,9 +304,9 @@ def read_invoice_numbers_from_records(
                 on_progress(processed=index, skipped=skipped, total=len(records))
 
     if numbered:
-        message = f"已从发票读取发票号，写入 {numbered} 条编号。"
+        message = f"已从发票读取发票号，写入 {numbered} 条记录。"
     else:
-        message = "没有从发票中读到可写入编号的发票号。"
+        message = "没有从发票中读到可写入的发票号。"
     if skipped:
         message += f" 跳过 {skipped} 条。"
     return ProcessingResult(
@@ -562,7 +562,7 @@ def generate_fapiao_delivery_from_records(
         f"入库信息 Excel 已生成，写入 {excel.item_count} 行（{excel.invoice_count} 张发票）。"
     )
     if numbered:
-        message += f" 已将 {numbered} 条发票号写入编号。"
+        message += f" 已将 {numbered} 条发票号写入记录。"
     if excel.skipped:
         message += f" {len(excel.skipped)} 个文件未写入明细。"
     if excel.warnings:

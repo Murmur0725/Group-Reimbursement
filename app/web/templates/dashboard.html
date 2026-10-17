@@ -160,7 +160,7 @@
           <span class="recent-title">记录已不在本地库</span>
           {% endif %}
           <span class="recent-meta">
-            {{ item.record.number if item.record and item.record.number else "无编号" }}
+            {{ item.record.number if item.record and item.record.number else "无发票号" }}
             <span class="dot-sep">·</span>
             {{ item.reimbursed_on }}
             {% if item.record and item.record.is_archived %}<span class="chip">已归档</span>{% endif %}

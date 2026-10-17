@@ -153,7 +153,7 @@ class IntakeInvoiceNumberTests(unittest.TestCase):
             ):
                 result = generate_fapiao_delivery_from_records(session, [record])
 
-        self.assertIn("发票号写入编号", result.message)
+        self.assertIn("发票号写入记录", result.message)
         self.assertTrue(result.files)
         session.refresh(record)
         self.assertEqual(record.number, "26952000002857384276")
@@ -208,7 +208,7 @@ class IntakeInvoiceNumberTests(unittest.TestCase):
         self.assertEqual(result.title, "读取发票号")
         self.assertEqual(result.files, [])
         self.assertEqual(result.processed_count, 1)
-        self.assertIn("写入 1 条编号", result.message)
+        self.assertIn("写入 1 条记录", result.message)
         session.refresh(record)
         self.assertEqual(record.number, "26952000002857384276")
         notion.pages.update.assert_called()

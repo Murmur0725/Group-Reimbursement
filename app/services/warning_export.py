@@ -25,7 +25,7 @@ from app.services.stale_records import StaleRecordItem, get_stale_records
 logger = logging.getLogger(__name__)
 
 WARNING_EXPORT_COLUMNS = [
-    "编号",
+    "发票号",
     "名称",
     "状态",
     "金额",
@@ -35,7 +35,7 @@ WARNING_EXPORT_COLUMNS = [
     "附件数",
     "最近状态变更",
     "停滞天数",
-    "发票编号",
+    "PDF 发票号",
     "Notion链接",
 ]
 
