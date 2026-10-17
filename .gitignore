@@ -15,6 +15,7 @@ wheels/
 
 # Local data and system files
 .DS_Store
+.backup/
 data/reimbursement.db
 data/downloads/*
 !data/downloads/.gitkeep
