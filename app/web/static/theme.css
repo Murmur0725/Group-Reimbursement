@@ -1,7 +1,6 @@
 /* ------------------------------------------------------------------
    Theme layer: shadcn-inspired neutral SaaS + Notion restraint.
-   Loaded after app.css, so these rules intentionally override the
-   legacy skin without touching the business templates.
+   Single stylesheet for the Web UI. The legacy app.css skin is retired.
    ------------------------------------------------------------------ */
 
 :root {
