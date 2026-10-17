@@ -143,3 +143,72 @@
   window.addEventListener("scroll", hide, true);
   window.addEventListener("resize", hide);
 })();
+
+(function () {
+  const STORAGE_KEY = "reimburse:list-scroll";
+
+  function currentPath() {
+    return window.location.pathname + window.location.search;
+  }
+
+  function currentTable() {
+    return document.querySelector(".table-wrap");
+  }
+
+  document.addEventListener("submit", function (event) {
+    const form = event.target.closest("form.status-editor");
+    if (!form) return;
+    const table = currentTable();
+    try {
+      sessionStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          path: currentPath(),
+          windowY: window.scrollY,
+          tableTop: table ? table.scrollTop : 0,
+        })
+      );
+    } catch (error) {
+      /* sessionStorage may be unavailable; keep the normal reload. */
+    }
+  });
+
+  function restoreScroll() {
+    let raw;
+    try {
+      raw = sessionStorage.getItem(STORAGE_KEY);
+    } catch (error) {
+      return;
+    }
+    if (!raw) return;
+
+    let state;
+    try {
+      state = JSON.parse(raw);
+    } catch (error) {
+      sessionStorage.removeItem(STORAGE_KEY);
+      return;
+    }
+    if (!state || state.path !== currentPath()) return;
+    sessionStorage.removeItem(STORAGE_KEY);
+
+    const table = currentTable();
+    const apply = function () {
+      if (table && typeof state.tableTop === "number") {
+        table.scrollTop = state.tableTop;
+      }
+      if (typeof state.windowY === "number") {
+        window.scrollTo(0, state.windowY);
+      }
+    };
+
+    apply();
+    requestAnimationFrame(apply);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", restoreScroll);
+  } else {
+    restoreScroll();
+  }
+})();
