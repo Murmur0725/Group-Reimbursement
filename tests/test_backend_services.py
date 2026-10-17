@@ -174,6 +174,53 @@ class BackendServiceTests(unittest.TestCase):
 
         self.assertEqual([item.notion_page_id for item in results], ["b", "a"])
 
+    def test_keyword_search_matches_title_number_and_business_number(self):
+        session = _session()
+        now = datetime(2026, 9, 13)
+        session.add_all(
+            [
+                ReimbursementRecord(
+                    notion_page_id="by-title",
+                    title="琼脂糖试剂",
+                    number="26952000000000000001",
+                    business_number="YB2026092400285",
+                    content_hash="by-title",
+                    first_synced_at=now,
+                    last_synced_at=now,
+                ),
+                ReimbursementRecord(
+                    notion_page_id="by-number",
+                    title="其他",
+                    number="26342000000000000002",
+                    content_hash="by-number",
+                    first_synced_at=now,
+                    last_synced_at=now,
+                ),
+                ReimbursementRecord(
+                    notion_page_id="by-business",
+                    title="另一个",
+                    business_number="YB2026092400999",
+                    content_hash="by-business",
+                    first_synced_at=now,
+                    last_synced_at=now,
+                ),
+            ]
+        )
+        session.commit()
+
+        self.assertEqual(
+            [item.notion_page_id for item in get_filtered_records(session, q="琼脂糖")],
+            ["by-title"],
+        )
+        self.assertEqual(
+            [item.notion_page_id for item in get_filtered_records(session, q="26342000000000000002")],
+            ["by-number"],
+        )
+        self.assertEqual(
+            [item.notion_page_id for item in get_filtered_records(session, q="YB2026092400999")],
+            ["by-business"],
+        )
+
     def test_filtered_records_hide_completed_reimbursements(self):
         session = _session()
         now = datetime(2026, 9, 13)

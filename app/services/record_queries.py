@@ -84,6 +84,7 @@ def build_records_query(
         query = query.where(
             ReimbursementRecord.title.like(pattern)
             | ReimbursementRecord.number.like(pattern)
+            | ReimbursementRecord.business_number.like(pattern)
         )
 
     status_number = status_step_sql()
