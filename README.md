@@ -26,7 +26,7 @@
 2. **生成入库信息**
    - 处理 `INTAKE_SOURCE_STATUS` 的记录
    - 下载发票 PDF 到 `data/fapiao/`
-   - 解析发票号写入 Notion 的发票号属性（`NUMBER_PROPERTY_NAME`，当前为「编号」）和本地库
+   - 解析发票号写入 Notion 的发票号属性（`NUMBER_PROPERTY_NAME=发票`）和本地库
    - 生成一张「发票发货单整理」Excel，含金额核对和异常表
 
 3. **读取发票号**

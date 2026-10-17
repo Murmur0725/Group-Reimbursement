@@ -21,7 +21,7 @@ class ConfigTests(unittest.TestCase):
                 "PDF_TARGET_STATUS": "4-转交学院财务",
                 "INTAKE_SOURCE_STATUS": "2-申请入库清单中",
                 "STATUS_PROPERTY_NAME": "状态",
-                "NUMBER_PROPERTY_NAME": "编号",
+                "NUMBER_PROPERTY_NAME": "发票",
                 "NAME_PROPERTY_NAME": "名称",
                 "FILES_PROPERTY_NAME": "文件和媒体",
             },

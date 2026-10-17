@@ -80,7 +80,12 @@ def normalize_notion_page(page: dict, settings) -> ReimbursementRecordData:
         for item in files
     ]
 
-    number = extract_property_value(page, settings.number_property_name)
+    number = extract_property_with_fallback(
+        page,
+        settings.number_property_name,
+        fallback_prefix="编号",
+        prop_type="rich_text",
+    )
     title = extract_property_value(page, settings.name_property_name)
     status = extract_property_value(page, settings.status_property_name)
     amount = normalize_amount(

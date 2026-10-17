@@ -24,7 +24,7 @@ from app.services.dashboard import get_dashboard_summary, get_reimbursed_history
 
 def _settings():
     return SimpleNamespace(
-        number_property_name="编号",
+        number_property_name="发票",
         name_property_name="名称",
         status_property_name="状态",
         amount_property_name="金额",
@@ -49,7 +49,7 @@ class BackendServiceTests(unittest.TestCase):
             "created_time": "2026-07-01T00:00:00.000Z",
             "last_edited_time": "2026-07-02T00:00:00.000Z",
             "properties": {
-                "编号": {"type": "rich_text", "rich_text": [{"plain_text": "A001"}]},
+                "发票": {"type": "rich_text", "rich_text": [{"plain_text": "A001"}]},
                 "名称": {"type": "title", "title": [{"plain_text": "试剂"}]},
                 "状态": {"type": "status", "status": {"name": "已提交"}},
                 "金额": {"type": "number", "number": 182},
@@ -82,7 +82,7 @@ class BackendServiceTests(unittest.TestCase):
         page = {
             "id": "page-amount",
             "properties": {
-                "编号": {"type": "rich_text", "rich_text": []},
+                "发票": {"type": "rich_text", "rich_text": []},
                 "名称": {"type": "title", "title": []},
                 "状态": {"type": "select", "select": None},
                 "金额（含税）": {"type": "number", "number": 47.5},
@@ -106,7 +106,7 @@ class BackendServiceTests(unittest.TestCase):
         page = {
             "id": "page-1",
             "properties": {
-                "编号": {"type": "rich_text", "rich_text": [{"plain_text": "A001"}]},
+                "发票": {"type": "rich_text", "rich_text": [{"plain_text": "A001"}]},
                 "名称": {"type": "title", "title": [{"plain_text": "试剂"}]},
                 "状态": {"type": "select", "select": {"name": "已提交"}},
                 "金额": {"type": "number", "number": 100},
@@ -827,7 +827,7 @@ class BackendServiceTests(unittest.TestCase):
                     "created_time": "2025-10-31T03:23:58.000Z",
                     "last_edited_time": "2025-10-31T03:23:58.000Z",
                     "properties": {
-                        "编号": {"type": "rich_text", "rich_text": []},
+                        "发票": {"type": "rich_text", "rich_text": []},
                         "名称": {"type": "title", "title": [{"plain_text": "强力纳米胶"}]},
                         "状态": {"type": "select", "select": {"name": "5-报销到账"}},
                         "金额": {"type": "number", "number": 29.35},
@@ -853,7 +853,7 @@ class BackendServiceTests(unittest.TestCase):
                     "url": "https://notion.so/archive-empty",
                     "created_time": "2026-09-13T07:40:00.000Z",
                     "properties": {
-                        "编号": {"type": "rich_text", "rich_text": []},
+                        "发票": {"type": "rich_text", "rich_text": []},
                         "名称": {"type": "title", "title": []},
                         "状态": {"type": "select", "select": None},
                         "金额": {"type": "number", "number": None},
@@ -879,7 +879,7 @@ class BackendServiceTests(unittest.TestCase):
                     "created_time": "2026-09-30T00:00:00.000Z",
                     "last_edited_time": "2026-09-30T00:00:00.000Z",
                     "properties": {
-                        "编号": {"type": "rich_text", "rich_text": []},
+                        "发票": {"type": "rich_text", "rich_text": []},
                         "名称": {"type": "title", "title": [{"plain_text": "钳子"}]},
                         "状态": {"type": "select", "select": {"name": "8-down"}},
                         "金额": {"type": "number", "number": 26.4},
@@ -918,7 +918,7 @@ class BackendServiceTests(unittest.TestCase):
                     "url": "https://notion.so/moved-8",
                     "created_time": "2026-09-30T00:00:00.000Z",
                     "properties": {
-                        "编号": {"type": "rich_text", "rich_text": []},
+                        "发票": {"type": "rich_text", "rich_text": []},
                         "名称": {"type": "title", "title": [{"plain_text": "钳子"}]},
                         "状态": {"type": "select", "select": None},
                         "金额": {"type": "number", "number": 26.4},

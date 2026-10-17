@@ -89,7 +89,7 @@ class IntakeInvoiceNumberTests(unittest.TestCase):
             notion = MagicMock()
             settings = SimpleNamespace(
                 notion_token="token",
-                number_property_name="编号",
+                number_property_name="发票",
             )
             value = write_invoice_numbers(
                 "page-1",
@@ -103,7 +103,7 @@ class IntakeInvoiceNumberTests(unittest.TestCase):
         record = session.get(ReimbursementRecord, 1)
         self.assertEqual(record.number, "26952000002857384276")
         notion.pages.update.assert_called_once()
-        payload = notion.pages.update.call_args.kwargs["properties"]["编号"]
+        payload = notion.pages.update.call_args.kwargs["properties"]["发票"]
         self.assertEqual(payload["rich_text"][0]["text"]["content"], "26952000002857384276")
 
     def test_generate_fapiao_delivery_writes_invoice_number(self):
@@ -127,7 +127,7 @@ class IntakeInvoiceNumberTests(unittest.TestCase):
             settings = SimpleNamespace(
                 notion_token="token",
                 notion_page_id="db-id",
-                number_property_name="编号",
+                number_property_name="发票",
                 files_property_name="文件和媒体",
                 download_dir=tmp_path / "downloads",
                 fapiao_dir=tmp_path / "fapiao",
@@ -179,7 +179,7 @@ class IntakeInvoiceNumberTests(unittest.TestCase):
             settings = SimpleNamespace(
                 notion_token="token",
                 notion_page_id="db-id",
-                number_property_name="编号",
+                number_property_name="发票",
                 files_property_name="文件和媒体",
                 download_dir=tmp_path / "downloads",
                 fapiao_dir=tmp_path / "fapiao",
@@ -250,7 +250,7 @@ class IntakeInvoiceNumberTests(unittest.TestCase):
             settings = SimpleNamespace(
                 notion_token="token",
                 notion_page_id="db-id",
-                number_property_name="编号",
+                number_property_name="发票",
                 files_property_name="文件和媒体",
                 download_dir=tmp_path / "downloads",
                 fapiao_dir=tmp_path / "fapiao",

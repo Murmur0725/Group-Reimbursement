@@ -128,7 +128,7 @@ def load_settings() -> Settings:
         intake_source_status=intake_source_status,
         status_property_name=os.getenv("STATUS_PROPERTY_NAME", "状态"),
         # Actual Notion property name; the UI calls this value 发票号.
-        number_property_name=os.getenv("NUMBER_PROPERTY_NAME", "编号"),
+        number_property_name=os.getenv("NUMBER_PROPERTY_NAME", "发票"),
         name_property_name=os.getenv("NAME_PROPERTY_NAME", "名称"),
         amount_property_name=os.getenv("AMOUNT_PROPERTY_NAME", "金额"),
         applicant_property_name=os.getenv("APPLICANT_PROPERTY_NAME", "申请人"),
