@@ -68,7 +68,7 @@
           <td class="col-check">
             <input type="checkbox" name="notion_page_ids" value="{{ item.record.notion_page_id }}" form="warning-export-form">
           </td>
-          <td class="cell-number" title="{{ item.record.number or '' }}">{{ item.record.number or "—" }}</td>
+          <td class="cell-number{% if item.record.number %} invoice-cell{% endif %}"{% if item.record.number %} data-invoice-numbers="{{ item.record.number }}" tabindex="0" aria-label="发票号：{{ item.record.number }}"{% endif %}>{{ item.record.number or "—" }}</td>
           <td>{{ item.record.title or "" }}</td>
           <td>
             <form method="post" action="/actions/status-update" class="status-editor">

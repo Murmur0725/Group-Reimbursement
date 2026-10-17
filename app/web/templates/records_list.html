@@ -251,7 +251,7 @@
       <tbody>
         {% for record in records %}
         <tr>
-          <td class="cell-number" title="{{ record.number or '' }}">{{ record.number or "—" }}</td>
+          <td class="cell-number{% if record.number %} invoice-cell{% endif %}"{% if record.number %} data-invoice-numbers="{{ record.number }}" tabindex="0" aria-label="发票号：{{ record.number }}"{% endif %}>{{ record.number or "—" }}</td>
           <td class="cell-number" title="{{ record.business_number or '' }}">{{ record.business_number or "—" }}</td>
           <td>
             <a class="record-title" href="/records/{{ record.notion_page_id }}">{{ record.title or "未命名报销单" }}</a>

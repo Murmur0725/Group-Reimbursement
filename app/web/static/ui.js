@@ -66,3 +66,80 @@
     open(form.dataset.confirm || "确认执行此操作？", form);
   });
 })();
+
+(function () {
+  let tooltip = null;
+
+  function ensureTooltip() {
+    if (tooltip) return tooltip;
+    tooltip = document.createElement("div");
+    tooltip.className = "invoice-tooltip";
+    tooltip.setAttribute("aria-hidden", "true");
+    tooltip.hidden = true;
+    document.body.appendChild(tooltip);
+    return tooltip;
+  }
+
+  function hide() {
+    if (tooltip) tooltip.hidden = true;
+  }
+
+  function show(cell) {
+    const raw = cell.dataset.invoiceNumbers || "";
+    const numbers = raw
+      .split(/\s*\/\s*|\n+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (!numbers.length) return;
+
+    const tip = ensureTooltip();
+    tip.innerHTML = "";
+    const title = document.createElement("div");
+    title.className = "invoice-tooltip-title";
+    title.textContent = numbers.length > 1 ? `发票号（${numbers.length} 个）` : "发票号";
+    tip.appendChild(title);
+    numbers.forEach((number) => {
+      const line = document.createElement("div");
+      line.className = "invoice-tooltip-value";
+      line.textContent = number;
+      tip.appendChild(line);
+    });
+
+    tip.hidden = false;
+    const rect = cell.getBoundingClientRect();
+    const tipRect = tip.getBoundingClientRect();
+    const left = Math.max(
+      12,
+      Math.min(rect.left, window.innerWidth - tipRect.width - 12)
+    );
+    let top = rect.bottom + 8;
+    if (top + tipRect.height > window.innerHeight - 12) {
+      top = Math.max(12, rect.top - tipRect.height - 8);
+    }
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
+  }
+
+  document.addEventListener("pointerover", function (event) {
+    const cell = event.target.closest(".invoice-cell");
+    if (cell) show(cell);
+  });
+
+  document.addEventListener("pointerout", function (event) {
+    const cell = event.target.closest(".invoice-cell");
+    if (cell) hide();
+  });
+
+  document.addEventListener("focusin", function (event) {
+    const cell = event.target.closest(".invoice-cell");
+    if (cell) show(cell);
+  });
+
+  document.addEventListener("focusout", function (event) {
+    const cell = event.target.closest(".invoice-cell");
+    if (cell) hide();
+  });
+
+  window.addEventListener("scroll", hide, true);
+  window.addEventListener("resize", hide);
+})();

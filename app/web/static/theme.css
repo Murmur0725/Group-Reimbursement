@@ -2252,3 +2252,35 @@ body.has-modal {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Invoice-number hover tooltip */
+.invoice-tooltip {
+  position: fixed;
+  z-index: 200;
+  max-width: min(480px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgba(24, 24, 27, 0.14);
+  pointer-events: none;
+}
+
+.invoice-tooltip[hidden] {
+  display: none;
+}
+
+.invoice-tooltip-title {
+  margin-bottom: 4px;
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.invoice-tooltip-value {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.7;
+  white-space: nowrap;
+}
