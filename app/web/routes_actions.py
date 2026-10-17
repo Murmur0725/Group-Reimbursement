@@ -4,10 +4,8 @@ from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.services.batch_jobs import create_batch_job, get_batch_job, run_batch_job
-from app.services.processing import (
-    cleanup_generated_artifacts,
+from app.services.operations import (
     clear_runtime_data,
-    download_attachments_from_records,
     generate_fapiao_delivery_from_records,
     generate_record_pdf,
     generate_records_merged_pdf,
@@ -127,36 +125,6 @@ def generate_delivery_excel_action(
 ):
     records = _records_from_filters(db, status, applicant, reimbursed_to, q, amount, tolerance)
     result = generate_fapiao_delivery_from_records(db, records)
-    return templates.TemplateResponse(
-        request,
-        "processing_result.html",
-        {"result": result},
-    )
-
-
-@router.post("/download-attachments")
-def download_attachments_action(
-    request: Request,
-    status: str = Form(""),
-    applicant: str = Form(""),
-    reimbursed_to: str = Form(""),
-    q: str = Form(""),
-    amount: str = Form(""),
-    tolerance: float = Form(0),
-    db: Session = Depends(get_db),
-):
-    records = _records_from_filters(db, status, applicant, reimbursed_to, q, amount, tolerance)
-    result = download_attachments_from_records(db, records)
-    return templates.TemplateResponse(
-        request,
-        "processing_result.html",
-        {"result": result},
-    )
-
-
-@router.post("/cleanup-artifacts")
-def cleanup_artifacts_action(request: Request):
-    result = cleanup_generated_artifacts()
     return templates.TemplateResponse(
         request,
         "processing_result.html",

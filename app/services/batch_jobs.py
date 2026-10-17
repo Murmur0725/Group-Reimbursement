@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from app.config import init_config, load_settings
 from app.db.database import SessionLocal
-from app.services.processing import (
+from app.services.operations import (
     GeneratedFile,
     generate_fapiao_delivery_from_records,
     generate_records_merged_pdf,
@@ -116,10 +116,10 @@ def run_batch_job(job_id: str, kind: str):
 
 def _run_pdf_job(job_id: str):
     init_config()
-    pdf_settings = load_settings(mode_override="pdf")
+    settings = load_settings()
     session = SessionLocal()
     try:
-        records = get_filtered_records(session, status=pdf_settings.status_to_process)
+        records = get_filtered_records(session, status=settings.pdf_source_status)
         _set_job(
             job_id,
             status="running",
@@ -161,10 +161,10 @@ def _run_pdf_job(job_id: str):
 
 def _run_intake_job(job_id: str):
     init_config()
-    fapiao_settings = load_settings(mode_override="fapiao")
+    settings = load_settings()
     session = SessionLocal()
     try:
-        records = get_filtered_records(session, status=fapiao_settings.status_to_process)
+        records = get_filtered_records(session, status=settings.intake_source_status)
         _set_job(
             job_id,
             status="running",

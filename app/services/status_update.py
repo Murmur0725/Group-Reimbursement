@@ -40,7 +40,7 @@ def update_reimbursement_status(
         raise ValueError("new_status is required")
 
     init_config()
-    settings = settings or load_settings(mode_override="download")
+    settings = settings or load_settings()
     init_db()
     session_factory = session_factory or SessionLocal
     session: Session = session_factory()

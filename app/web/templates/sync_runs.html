@@ -1,51 +1,75 @@
 {% extends "base.html" %}
 {% block title %}同步管理 - Notion 报销后台{% endblock %}
 {% block content %}
-<section class="page-header">
-  <h1>同步管理</h1>
+<section class="page-head">
+  <div>
+    <p class="eyebrow">工作台 / 同步管理</p>
+    <h1>同步管理</h1>
+    <p class="page-subtitle">一次同步会先拉进行中报销库，再拉「报销已完成记录」归档库；进行中库里状态为 8 的条目会剪切到归档看板。同步动作统一在顶部导航右上角。</p>
+  </div>
 </section>
+
 {% if sync_skipped %}
 <p class="empty-note">已有同步在进行，这次没有重复执行。</p>
 {% endif %}
-<p class="empty-note">一次同步会先拉进行中报销库，再拉「报销已完成记录」归档库。进行中库里状态为 8 的条目会剪切到归档看板。下方会各记一条同步记录。</p>
 
-<section class="panel">
-  <table class="sync-runs-table">
-    <thead>
-      <tr>
-        <th class="col-fit">ID</th>
-        <th class="col-fit">模式</th>
-        <th class="col-fit">状态</th>
-        <th class="col-fit">开始</th>
-        <th class="col-fit">结束</th>
-        <th class="col-num">拉取</th>
-        <th class="col-num">新增</th>
-        <th class="col-num">更新</th>
-        <th class="col-num">未变</th>
-        <th class="col-num">状态变化</th>
-        <th class="col-error">错误</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for run in runs %}
-      <tr>
-        <td class="col-fit">{{ run.id }}</td>
-        <td class="col-fit">{{ run.mode }}</td>
-        <td class="col-fit">{{ run.status }}</td>
-        <td class="col-fit">{{ run.started_at | beijing_time }}</td>
-        <td class="col-fit">{{ run.finished_at | beijing_time }}</td>
-        <td class="col-num">{{ run.fetched_count }}</td>
-        <td class="col-num">{{ run.created_count }}</td>
-        <td class="col-num">{{ run.updated_count }}</td>
-        <td class="col-num">{{ run.unchanged_count }}</td>
-        <td class="col-num">{{ run.status_event_count }}</td>
-        <td class="col-error">{{ run.error_message or "" }}</td>
-      </tr>
-      {% else %}
-      <tr><td colspan="11">暂无同步记录</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+<section class="card table-card">
+  <div class="table-card-head">
+    <div>
+      <h2>同步记录</h2>
+      <p>共 {{ runs|length }} 条{% if runs %} · 最近一次 {{ runs[0].started_at|beijing_time }}{% endif %}</p>
+    </div>
+    <span class="chip">手动同步</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="sync-runs-table">
+      <thead>
+        <tr>
+          <th class="col-fit">ID</th>
+          <th class="col-fit">模式</th>
+          <th class="col-fit">状态</th>
+          <th class="col-fit">开始</th>
+          <th class="col-fit">结束</th>
+          <th class="col-num">拉取</th>
+          <th class="col-num">新增</th>
+          <th class="col-num">更新</th>
+          <th class="col-num">未变</th>
+          <th class="col-num">状态变化</th>
+          <th class="col-error">错误</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in runs %}
+        <tr>
+          <td class="col-fit">{{ run.id }}</td>
+          <td class="col-fit">
+            {% if run.mode == "manual" %}主库
+            {% elif run.mode == "archive-completed" %}归档库
+            {% elif run.mode == "scheduled" %}定时
+            {% elif run.mode == "scheduled-archive" %}定时归档
+            {% else %}{{ run.mode }}{% endif %}
+          </td>
+          <td class="col-fit">
+            {% set run_status = run.status %}
+            <span class="run-status {% if run_status == 'success' %}is-success{% elif run_status == 'failed' %}is-failed{% else %}is-running{% endif %}">
+              {% if run_status == 'success' %}成功{% elif run_status == 'failed' %}失败{% elif run_status == 'running' %}进行中{% else %}{{ run_status }}{% endif %}
+            </span>
+          </td>
+          <td class="col-fit">{{ run.started_at|beijing_time }}</td>
+          <td class="col-fit">{{ run.finished_at|beijing_time }}</td>
+          <td class="col-num">{{ run.fetched_count }}</td>
+          <td class="col-num">{{ run.created_count }}</td>
+          <td class="col-num">{{ run.updated_count }}</td>
+          <td class="col-num">{{ run.unchanged_count }}</td>
+          <td class="col-num">{{ run.status_event_count }}</td>
+          <td class="col-error">{{ run.error_message or "—" }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="11" class="muted">暂无同步记录</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </section>
 {% endblock %}
-

@@ -1,4 +1,4 @@
-"""Shared processing hooks for CLI and backend actions."""
+"""Shared operations behind the Web batch buttons."""
 
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -8,7 +8,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.cleanup import cleanup_artifacts, clear_all_data
+from app.cleanup import clear_data_subdirs
 from app.config import init_config, load_settings
 from app.db.models import ReimbursementAttachment, ReimbursementRecord
 from app.downloader import download_media, resolve_download_path
@@ -51,7 +51,7 @@ def _timestamp() -> str:
 
 def _download_url_for(path: Path) -> str:
     init_config()
-    settings = load_settings(mode_override="download")
+    settings = load_settings()
     resolved = path.resolve()
     buckets = {
         "downloads": settings.download_dir,
@@ -263,7 +263,7 @@ def read_invoice_numbers_from_records(
     from app.invoice_parser import is_excluded_invoice_filename
 
     init_config()
-    settings = load_settings(mode_override="download")
+    settings = load_settings()
     notion = create_client(settings.notion_token)
     number_property_type = _number_property_type(notion, settings)
     numbered = 0
@@ -320,7 +320,7 @@ def read_invoice_numbers_from_records(
 
 def generate_record_pdf(session: Session, notion_page_id: str) -> ProcessingResult:
     init_config()
-    settings = load_settings(mode_override="download")
+    settings = load_settings()
     notion = create_client(settings.notion_token)
     record = session.scalar(
         select(ReimbursementRecord).where(
@@ -382,7 +382,7 @@ def generate_records_merged_pdf(
     requested_by: str = "web-bulk-pdf",
 ) -> ProcessingResult:
     init_config()
-    settings = load_settings(mode_override="download")
+    settings = load_settings()
     generated_paths: list[Path] = []
     generated_records: list[ReimbursementRecord] = []
     skipped = 0
@@ -424,15 +424,14 @@ def generate_records_merged_pdf(
 
     updated_count = 0
     if update_status:
-        pdf_settings = load_settings(mode_override="pdf")
         for record in generated_records:
             try:
                 update_reimbursement_status(
                     notion_page_id=record.notion_page_id,
                     expected_old_status=record.status,
-                    new_status=pdf_settings.status_processed,
+                    new_status=settings.pdf_target_status,
                     requested_by=requested_by,
-                    settings=pdf_settings,
+                    settings=settings,
                 )
                 updated_count += 1
             except Exception as exc:
@@ -482,7 +481,7 @@ def generate_fapiao_delivery_from_records(
     from app.invoice_to_delivery import default_delivery_excel_path, generate_delivery_excel
 
     init_config()
-    settings = load_settings(mode_override="download")
+    settings = load_settings()
     notion = create_client(settings.notion_token)
     skipped = 0
     numbered = 0
@@ -587,75 +586,14 @@ def generate_fapiao_delivery_from_records(
     )
 
 
-def download_attachments_from_records(
-    session: Session,
-    records: list[ReimbursementRecord],
-) -> ProcessingResult:
-    init_config()
-    settings = load_settings(mode_override="download")
-    notion = create_client(settings.notion_token)
-    downloaded_files: list[GeneratedFile] = []
-    skipped = 0
-
-    for record in records:
-        media_items = _attachments_for_record(session, record.notion_page_id, settings, notion)
-        if not media_items:
-            skipped += 1
-            continue
-
-        downloaded_items = download_media(media_items, settings.download_dir)
-        if not downloaded_items:
-            skipped += 1
-            continue
-
-        for item in downloaded_items:
-            path = Path(item["path"])
-            downloaded_files.append(
-                GeneratedFile(
-                    file_name=path.name,
-                    local_path=path,
-                    file_type=item.get("type", "file"),
-                    download_url=_download_url_for(path),
-                )
-            )
-
-    return ProcessingResult(
-        title="只下载附件",
-        message="附件下载完成，不生成 PDF，也不更新 Notion 状态。",
-        files=downloaded_files,
-        processed_count=len(downloaded_files),
-        skipped_count=skipped,
-    )
-
-
-def cleanup_generated_artifacts() -> ProcessingResult:
-    init_config()
-    settings = load_settings(mode_override="download")
-    existing_dirs = [
-        path
-        for path in (settings.download_dir, settings.output_dir)
-        if Path(path).exists()
-    ]
-    cleanup_artifacts(settings.download_dir, settings.output_dir)
-    return ProcessingResult(
-        title="清理临时文件",
-        message="downloads 和 output_pdfs 已清理。",
-        files=[],
-        processed_count=len(existing_dirs),
-        skipped_count=0,
-    )
-
-
 def clear_runtime_data() -> ProcessingResult:
     init_config()
-    settings = load_settings(mode_override="download")
-    subdirs = sorted(p for p in settings.data_dir.iterdir() if p.is_dir())
-    item_count = sum(1 for subdir in subdirs for _ in subdir.iterdir())
-    return_code = clear_all_data(["--yes"])
+    settings = load_settings()
+    removed_count = clear_data_subdirs(settings.data_dir)
     return ProcessingResult(
         title="清空 data",
-        message="data 目录下的子目录内容已清空。" if return_code == 0 else "清空 data 时发生错误。",
+        message="data 目录下的子目录内容已清空。",
         files=[],
-        processed_count=item_count if return_code == 0 else 0,
-        skipped_count=0 if return_code == 0 else item_count,
+        processed_count=removed_count,
+        skipped_count=0,
     )

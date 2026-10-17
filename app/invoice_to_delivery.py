@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -282,45 +281,3 @@ def generate_delivery_excel(
         skipped=skipped,
         warnings=warnings,
     )
-
-
-def delivery_main(argv: list[str] | None = None) -> int:
-    """CLI entry point for generating a delivery-order Excel from invoice PDFs."""
-    if argv is None:
-        argv = sys.argv[1:]
-
-    project_root = Path(__file__).resolve().parents[1]
-    pdf_dir = project_root / "data" / "fapiao"
-
-    if argv:
-        pdf_dir = Path(argv[0])
-
-    output_path = default_delivery_excel_path(pdf_dir)
-    if len(argv) >= 2:
-        output_path = Path(argv[1])
-
-    if not pdf_dir.exists():
-        logger.error("Invoice directory not found: %s", pdf_dir)
-        return 1
-
-    try:
-        result = generate_delivery_excel(pdf_dir, output_path)
-        logger.info(
-            "Generated delivery order: %s (%s rows, %s invoices)",
-            result.path,
-            result.item_count,
-            result.invoice_count,
-        )
-        for issue in result.skipped:
-            logger.warning("Skipped %s: %s", issue.file_name, issue.reason)
-        for warning in result.warnings:
-            logger.warning("Check: %s", warning)
-    except Exception as exc:
-        logger.error("Failed to generate delivery order: %s", exc)
-        return 1
-
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(delivery_main())

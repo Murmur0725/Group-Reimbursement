@@ -120,6 +120,31 @@ class DeliveryExcelTests(unittest.TestCase):
             self.assertIn("非发票", issue_text)
             self.assertIn("报销金额", issue_text)
 
+    def test_generate_delivery_excel_removes_old_delivery_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            invoice_pdf = tmp_path / "invoice.pdf"
+            _create_invoice_pdf(invoice_pdf)
+
+            old_excel = tmp_path / "发票发货单整理_2026-06-22_11-29-31.xlsx"
+            old_csv = tmp_path / "发票发货单整理_2026-06-22_11-45-08.csv"
+            old_excel.write_bytes(b"fake excel")
+            old_csv.write_text("课题号,商品名称\nY01656113,test")
+            unrelated = tmp_path / "some_notes.txt"
+            unrelated.write_text("keep me")
+
+            output_path = tmp_path / "发票发货单整理_new.xlsx"
+            generate_delivery_excel(
+                tmp_path,
+                output_path,
+                pdf_paths=[invoice_pdf],
+            )
+
+            self.assertFalse(old_excel.exists())
+            self.assertFalse(old_csv.exists())
+            self.assertTrue(unrelated.exists())
+            self.assertTrue(output_path.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

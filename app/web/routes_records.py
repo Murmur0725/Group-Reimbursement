@@ -113,9 +113,7 @@ def records_list(
         item for item in statuses if not is_hidden_from_record_list(item.status_name)
     ]
     init_config()
-    pdf_settings = load_settings(mode_override="pdf")
-    fapiao_settings = load_settings(mode_override="fapiao")
-    data_settings = load_settings(mode_override="download")
+    settings = load_settings()
     applicants = db.scalars(
         select(ReimbursementRecord.applicant)
         .where(
@@ -143,17 +141,17 @@ def records_list(
             "records": records,
             "statuses": statuses,
             "filter_statuses": filter_statuses,
-            "pdf_status": pdf_settings.status_to_process,
-            "pdf_status_processed": pdf_settings.status_processed,
-            "fapiao_status": fapiao_settings.status_to_process,
+            "pdf_status": settings.pdf_source_status,
+            "pdf_status_processed": settings.pdf_target_status,
+            "fapiao_status": settings.intake_source_status,
             "pdf_pending_count": len(
-                get_filtered_records(db, status=pdf_settings.status_to_process)
+                get_filtered_records(db, status=settings.pdf_source_status)
             ),
             "fapiao_pending_count": len(
-                get_filtered_records(db, status=fapiao_settings.status_to_process)
+                get_filtered_records(db, status=settings.intake_source_status)
             ),
             "invoice_number_pending_count": len(get_records_missing_number(db)),
-            "data_file_summary": _data_file_summary(data_settings),
+            "data_file_summary": _data_file_summary(settings),
             "applicants": applicants,
             "reimbursed_to_options": reimbursed_to_options,
             "latest_status_dates": latest_status_dates,

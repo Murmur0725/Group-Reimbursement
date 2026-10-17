@@ -20,26 +20,6 @@ def normalize_database_id(database_id):
     return database_id
 
 
-def ensure_database_access(notion, database_id):
-    try:
-        notion.databases.retrieve(database_id=normalize_database_id(database_id))
-    except Exception as exc:
-        if "Could not find database" in str(exc) or "404" in str(exc):
-            raise RuntimeError(
-                "\n[ERROR] Cannot find the database. This usually means the Integration "
-                "is NOT connected.\n"
-                "PLEASE FOLLOW THESE STEPS:\n"
-                f"1. Open your Notion page: https://www.notion.so/{database_id}\n"
-                "2. Click the '...' menu in top right -> 'Connect to'\n"
-                "3. Select your integration (Auto PDF)\n"
-                "--------------------------------------------------\n"
-            ) from exc
-
-        return f"[WARNING] Database check failed: {exc}. Continuing anyway..."
-
-    return None
-
-
 def extract_property_value(page, prop_name):
     props = page.get("properties", {})
     prop = props.get(prop_name)
@@ -95,12 +75,8 @@ def extract_property_value(page, prop_name):
     return None
 
 
-def query_database_batches(settings, *, filter_by_status: bool = True):
-    """Query Notion database using the official SDK (with retry on 429).
-
-    When ``filter_by_status`` is True, only rows matching
-    ``settings.status_to_process`` are returned.
-    """
+def query_all_database_batches(settings):
+    """Query all rows from a Notion database (with retry on 429)."""
     notion = create_client(settings.notion_token)
     database_id = normalize_database_id(settings.notion_page_id)
 
@@ -111,13 +87,6 @@ def query_database_batches(settings, *, filter_by_status: bool = True):
 
     while has_more:
         kwargs = {"database_id": database_id}
-        if filter_by_status:
-            kwargs["filter"] = {
-                "property": settings.status_property_name,
-                "select": {
-                    "equals": settings.status_to_process,
-                },
-            }
         if next_cursor:
             kwargs["start_cursor"] = next_cursor
 
@@ -139,7 +108,9 @@ def query_database_batches(settings, *, filter_by_status: bool = True):
                     wait = backoff * (2 ** attempt)
                     logger.warning(
                         "Notion API error, retrying in %.1fs... (attempt %d/%d)",
-                        wait, attempt + 1, max_retries,
+                        wait,
+                        attempt + 1,
+                        max_retries,
                     )
                     time.sleep(wait)
                     continue
@@ -148,11 +119,6 @@ def query_database_batches(settings, *, filter_by_status: bool = True):
         yield response.get("results", [])
         has_more = response.get("has_more", False)
         next_cursor = response.get("next_cursor")
-
-
-def query_all_database_batches(settings):
-    """Query all Notion database rows without business filtering."""
-    yield from query_database_batches(settings, filter_by_status=False)
 
 
 def get_database_property_type(notion, database_id, property_name):

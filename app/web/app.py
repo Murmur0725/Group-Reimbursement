@@ -1,10 +1,9 @@
-import os
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.config import init_config
+from app.config import ensure_data_directories, init_config, load_settings
 from app.db.database import init_db
 from app.web import (
     routes_actions,
@@ -20,6 +19,7 @@ BASE_DIR = Path(__file__).resolve().parent
 
 def create_app() -> FastAPI:
     init_config()
+    ensure_data_directories(load_settings())
     init_db()
     app = FastAPI(title="Notion 报销后台")
     app.mount(
@@ -34,15 +34,6 @@ def create_app() -> FastAPI:
     app.include_router(routes_sync.router)
     app.include_router(routes_actions.router)
     app.include_router(routes_downloads.router)
-
-    if os.getenv("ENABLE_BACKEND_SCHEDULER", "0") == "1":
-        from app.services.scheduler import start_scheduler, stop_scheduler
-
-        start_scheduler()
-
-        @app.on_event("shutdown")
-        def _shutdown_scheduler():
-            stop_scheduler()
 
     return app
 

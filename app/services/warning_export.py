@@ -190,10 +190,10 @@ def download_invoice_pdfs_for_record(
     from app.config import init_config, load_settings
     from app.downloader import download_media
     from app.notion_client import create_client
-    from app.services.processing import _attachments_for_record
+    from app.services.operations import _attachments_for_record
 
     init_config()
-    settings = load_settings(mode_override="download")
+    settings = load_settings()
     notion = create_client(settings.notion_token)
     media_items = _attachments_for_record(
         session,

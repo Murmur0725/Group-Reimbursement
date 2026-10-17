@@ -122,16 +122,3 @@ class NotionStatusUpdateAction(Base):
     status: Mapped[str] = mapped_column(String, default="pending", index=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     notion_response_json: Mapped[str | None] = mapped_column(Text, nullable=True)
-
-
-class NotionDoneArchiveAction(Base):
-    __tablename__ = "notion_done_archive_actions"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    notion_page_id: Mapped[str] = mapped_column(String, unique=True, index=True)
-    archive_page_id: Mapped[str] = mapped_column(String, index=True)
-    status_name: Mapped[str | None] = mapped_column(String, nullable=True)
-    requested_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    status: Mapped[str] = mapped_column(String, default="pending", index=True)
-    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)

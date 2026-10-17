@@ -17,7 +17,7 @@ from app.db.models import (
 from app.notion_client import extract_property_value, query_all_database_batches
 from app.notion_client import create_client, get_database_property_options
 from app.schemas.reimbursement import AttachmentData, ReimbursementRecordData
-from app.services.notion_archive import archive_done_record, maybe_move_completed_board_record
+from app.services.notion_archive import maybe_move_completed_board_record
 from app.services.record_domain import (
     add_status_event,
     add_version,
@@ -280,7 +280,7 @@ def mark_missing_archived(session: Session, seen_page_ids: set[str], now: dateti
 
 def sync_notion_reimbursements(mode: str = "manual", settings=None, session_factory=None):
     init_config()
-    settings = settings or load_settings(mode_override="download")
+    settings = settings or load_settings()
     init_db()
     session_factory = session_factory or SessionLocal
     session = session_factory()
@@ -315,15 +315,6 @@ def sync_notion_reimbursements(mode: str = "manual", settings=None, session_fact
                     notion=notion,
                     archive_database_id=archive_database_id,
                 ):
-                    record = session.scalar(
-                        select(ReimbursementRecord).where(
-                            ReimbursementRecord.notion_page_id == data.notion_page_id
-                        )
-                    )
-                    if record:
-                        record.is_archived = True
-                archive_action = archive_done_record(session, data, settings=settings)
-                if archive_action and archive_action.status == "success":
                     record = session.scalar(
                         select(ReimbursementRecord).where(
                             ReimbursementRecord.notion_page_id == data.notion_page_id

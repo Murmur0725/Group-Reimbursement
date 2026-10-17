@@ -1,11 +1,7 @@
-import importlib
-import logging
 import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-
-logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
@@ -13,17 +9,9 @@ DOWNLOAD_DIR = DATA_DIR / "downloads"
 OUTPUT_DIR = DATA_DIR / "output_pdfs"
 FAPIAO_DIR = DATA_DIR / "fapiao"
 
-REQUIRED_DEPENDENCIES = {
-    "dotenv": "python-dotenv",
-    "notion_client": "notion-client",
-    "PIL": "pillow",
-    "reportlab": "reportlab",
-    "pypdf": "pypdf",
-    "cryptography": "cryptography",
-    "httpx": "httpx",
-}
-
-VALID_MODES = {"pdf", "download", "fapiao"}
+DEFAULT_PDF_SOURCE_STATUS = "3-打印出来"
+DEFAULT_PDF_TARGET_STATUS = "4-转交学院财务"
+DEFAULT_INTAKE_SOURCE_STATUS = "2-申请入库清单中"
 
 # Notion page IDs are 32 hex characters, optionally hyphenated as UUIDv4.
 _NOTION_ID_RE = re.compile(r"^[0-9a-f]{32}$", re.IGNORECASE)
@@ -37,10 +25,10 @@ _NOTION_UUID_RE = re.compile(
 class Settings:
     notion_token: str
     notion_page_id: str
-    mode: str
+    pdf_source_status: str
+    pdf_target_status: str
+    intake_source_status: str
     status_property_name: str
-    status_to_process: str
-    status_processed: str
     number_property_name: str
     name_property_name: str
     amount_property_name: str
@@ -60,11 +48,6 @@ class Settings:
         """Validate this settings instance and return it (with warnings appended)."""
         warnings: list[str] = []
 
-        if self.mode not in VALID_MODES:
-            raise ValueError(
-                f"Invalid MODE '{self.mode}'. Must be one of: {', '.join(sorted(VALID_MODES))}"
-            )
-
         if not _NOTION_ID_RE.match(self.notion_page_id) and not _NOTION_UUID_RE.match(
             self.notion_page_id
         ):
@@ -73,37 +56,22 @@ class Settings:
                 "a valid Notion database ID (expected 32 hex chars or UUID)."
             )
 
-        if self.mode == "fapiao" and not self.fapiao_dir.exists():
+        if not self.fapiao_dir.exists():
             warnings.append(
                 f"FAPIAO_DIR '{self.fapiao_dir}' does not exist yet — it will be created."
             )
 
+        for label, value in (
+            ("PDF_SOURCE_STATUS", self.pdf_source_status),
+            ("PDF_TARGET_STATUS", self.pdf_target_status),
+            ("INTAKE_SOURCE_STATUS", self.intake_source_status),
+        ):
+            if not value:
+                warnings.append(f"{label} is empty; the related batch operation will fail.")
+
         # Return a new instance with warnings baked in (frozen dataclass).
         object.__setattr__(self, "warnings", warnings)
         return self
-
-
-def check_dependencies():
-    missing_packages = []
-
-    for module_name, package_name in REQUIRED_DEPENDENCIES.items():
-        try:
-            importlib.import_module(module_name)
-        except ModuleNotFoundError:
-            missing_packages.append(package_name)
-
-    if not missing_packages:
-        return True
-
-    packages = ", ".join(sorted(set(missing_packages)))
-    # Log and print — this runs before logging setup, so we use both.
-    msg = f"Missing Python dependencies: {packages}"
-    logger.error(msg)
-    print(f"[ERROR] {msg}")
-    print("Install them with:")
-    print("  uv sync")
-
-    return False
 
 
 def init_config():
@@ -117,27 +85,48 @@ def init_config():
     load_dotenv(BASE_DIR / ".env", override=True)
 
 
-def load_settings(mode_override=None):
+def _first_env(*names: str, default: str) -> str:
+    for name in names:
+        value = os.getenv(name)
+        if value is not None and value.strip():
+            return value.strip()
+    return default
+
+
+def load_settings() -> Settings:
     notion_token = os.getenv("NOTION_TOKEN")
     notion_page_id = os.getenv("NOTION_PAGE_ID")
 
     if not notion_token or not notion_page_id:
         raise ValueError("Please set NOTION_TOKEN and NOTION_PAGE_ID in .env file")
 
-    mode = (mode_override or os.getenv("MODE", "pdf")).lower()
-    status_to_process_default = os.getenv("STATUS_TO_PROCESS", "1-发票+购买记录")
-    status_to_process = os.getenv(
-        f"STATUS_TO_PROCESS_{mode.upper()}",
-        status_to_process_default,
+    # New explicit keys take priority; old MODE-era keys are read as a
+    # one-time migration fallback so existing .env files keep working.
+    pdf_source_status = _first_env(
+        "PDF_SOURCE_STATUS",
+        "STATUS_TO_PROCESS_PDF",
+        "STATUS_TO_PROCESS",
+        default=DEFAULT_PDF_SOURCE_STATUS,
+    )
+    pdf_target_status = _first_env(
+        "PDF_TARGET_STATUS",
+        "STATUS_PROCESSED",
+        default=DEFAULT_PDF_TARGET_STATUS,
+    )
+    intake_source_status = _first_env(
+        "INTAKE_SOURCE_STATUS",
+        "STATUS_TO_PROCESS_FAPIAO",
+        "STATUS_TO_PROCESS",
+        default=DEFAULT_INTAKE_SOURCE_STATUS,
     )
 
     return Settings(
         notion_token=notion_token,
         notion_page_id=notion_page_id,
-        mode=mode,
+        pdf_source_status=pdf_source_status,
+        pdf_target_status=pdf_target_status,
+        intake_source_status=intake_source_status,
         status_property_name=os.getenv("STATUS_PROPERTY_NAME", "状态"),
-        status_to_process=status_to_process,
-        status_processed=os.getenv("STATUS_PROCESSED", "2-已处理"),
         number_property_name=os.getenv("NUMBER_PROPERTY_NAME", "编号"),
         name_property_name=os.getenv("NAME_PROPERTY_NAME", "名称"),
         amount_property_name=os.getenv("AMOUNT_PROPERTY_NAME", "金额"),
@@ -149,7 +138,7 @@ def load_settings(mode_override=None):
     ).validate()
 
 
-def ensure_data_directories(settings):
+def ensure_data_directories(settings: Settings) -> None:
     settings.download_dir.mkdir(parents=True, exist_ok=True)
     settings.output_dir.mkdir(parents=True, exist_ok=True)
     settings.fapiao_dir.mkdir(parents=True, exist_ok=True)

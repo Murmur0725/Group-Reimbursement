@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db.models import Base, ReimbursementRecord
 from app.invoice_to_delivery import generate_delivery_excel
-from app.services.processing import (
+from app.services.operations import (
     format_invoice_number_value,
     generate_fapiao_delivery_from_records,
     read_invoice_numbers_from_records,
@@ -139,15 +139,15 @@ class IntakeInvoiceNumberTests(unittest.TestCase):
             notion = MagicMock()
 
             with (
-                patch("app.services.processing.init_config"),
-                patch("app.services.processing.load_settings", return_value=settings),
-                patch("app.services.processing.create_client", return_value=notion),
+                patch("app.services.operations.init_config"),
+                patch("app.services.operations.load_settings", return_value=settings),
+                patch("app.services.operations.create_client", return_value=notion),
                 patch(
-                    "app.services.processing._attachments_for_record",
+                    "app.services.operations._attachments_for_record",
                     return_value=[{"url": "https://example.com/invoice.pdf", "name": "invoice.pdf"}],
                 ),
                 patch(
-                    "app.services.processing.download_media",
+                    "app.services.operations.download_media",
                     return_value=[{"type": "pdf", "path": invoice_pdf}],
                 ),
             ):
@@ -191,15 +191,15 @@ class IntakeInvoiceNumberTests(unittest.TestCase):
             notion = MagicMock()
 
             with (
-                patch("app.services.processing.init_config"),
-                patch("app.services.processing.load_settings", return_value=settings),
-                patch("app.services.processing.create_client", return_value=notion),
+                patch("app.services.operations.init_config"),
+                patch("app.services.operations.load_settings", return_value=settings),
+                patch("app.services.operations.create_client", return_value=notion),
                 patch(
-                    "app.services.processing._attachments_for_record",
+                    "app.services.operations._attachments_for_record",
                     return_value=[{"url": "https://example.com/invoice.pdf", "name": "invoice.pdf"}],
                 ),
                 patch(
-                    "app.services.processing.download_media",
+                    "app.services.operations.download_media",
                     return_value=[{"type": "pdf", "path": invoice_pdf}],
                 ),
             ):
@@ -268,18 +268,18 @@ class IntakeInvoiceNumberTests(unittest.TestCase):
             notion = MagicMock()
 
             with (
-                patch("app.services.processing.init_config"),
-                patch("app.services.processing.load_settings", return_value=settings),
-                patch("app.services.processing.create_client", return_value=notion),
+                patch("app.services.operations.init_config"),
+                patch("app.services.operations.load_settings", return_value=settings),
+                patch("app.services.operations.create_client", return_value=notion),
                 patch(
-                    "app.services.processing._attachments_for_record",
+                    "app.services.operations._attachments_for_record",
                     side_effect=[
                         [{"url": "https://example.com/a.pdf", "name": "invoice_a.pdf"}],
                         [{"url": "https://example.com/b.pdf", "name": "invoice_b.pdf"}],
                     ],
                 ),
                 patch(
-                    "app.services.processing.download_media",
+                    "app.services.operations.download_media",
                     side_effect=[
                         [{"type": "pdf", "path": invoice_a}],
                         [{"type": "pdf", "path": invoice_b}],

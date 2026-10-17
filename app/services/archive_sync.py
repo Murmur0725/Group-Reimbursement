@@ -179,7 +179,7 @@ def sync_all_reimbursements(mode: str = "manual", settings=None, session_factory
 
 def sync_completed_archive(mode: str = "archive-completed", settings=None, session_factory=None):
     init_config()
-    settings = settings or load_settings(mode_override="download")
+    settings = settings or load_settings()
     init_db()
     session_factory = session_factory or SessionLocal
     session = session_factory()
