@@ -120,6 +120,53 @@ class DeliveryExcelTests(unittest.TestCase):
             self.assertIn("非发票", issue_text)
             self.assertIn("报销金额", issue_text)
 
+    def test_generate_delivery_excel_fills_blank_required_columns(self):
+        """品牌 / 包装单位 / 规格 must never be blank in the generated sheet."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            invoice_pdf = tmp_path / "invoice.pdf"
+            _create_invoice_pdf(
+                invoice_pdf,
+                # No 规格型号 and no 单位 column: both would otherwise be blank.
+                item_line="*光电子器件*价外费用 1 5.94 10.00 13% 1.30",
+            )
+
+            output_path = tmp_path / "发票发货单整理_test.xlsx"
+            result = generate_delivery_excel(tmp_path, output_path, pdf_paths=[invoice_pdf])
+
+            self.assertEqual(result.item_count, 1)
+            sheet = openpyxl.load_workbook(output_path)["发票发货单"]
+            headers = [cell.value for cell in sheet[1]]
+            row = dict(zip(headers, [cell.value for cell in sheet[2]]))
+            self.assertEqual(row["*品牌"], "无")
+            self.assertEqual(row["*包装单位"], "个")
+            self.assertEqual(row["*规格"], "无")
+            self.assertEqual(row["*货号"], "无")
+            for column in ("*品牌", "*包装单位", "*规格", "*商品名称"):
+                self.assertTrue(str(row[column] or "").strip(), f"{column} should not be blank")
+
+    def test_generate_delivery_excel_accepts_amount_explained_by_remark(self):
+        """部分退款时票面金额大于报销金额，备注已写明就不应标红。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            invoice_pdf = tmp_path / "invoice.pdf"
+            _create_invoice_pdf(invoice_pdf)
+
+            output_path = tmp_path / "发票发货单整理_test.xlsx"
+            result = generate_delivery_excel(
+                tmp_path,
+                output_path,
+                pdf_paths=[invoice_pdf],
+                amount_checks=[("试剂", 288.0, [invoice_pdf], "200.00+88.00（退了一部分）")],
+            )
+
+            self.assertFalse(any("报销金额" in warning for warning in result.warnings))
+            worksheet = openpyxl.load_workbook(output_path)["发票发货单"]
+            self.assertNotIn("FFC7CE", str(worksheet.cell(2, 1).fill.fgColor.rgb).upper())
+            remark = worksheet.cell(2, 15).value
+            self.assertIn("报销备注", remark)
+            self.assertIn("差额已在备注说明", remark)
+
     def test_generate_delivery_excel_removes_old_delivery_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

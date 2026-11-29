@@ -121,6 +121,85 @@ R4 WiFi
         self.assertIn("R4", item.name)
         self.assertEqual(invoice_check_messages(invoice), [])
 
+    def test_discount_rows_reduce_item_total(self):
+        """折扣行 (negative 金额/税额, no 数量/单价) must net out the line item."""
+        invoice = parse_invoice_text(
+            """
+电子发票（普通发票）
+发票号码：26952000004545511456
+开票日期：2026年10月26日
+购 名称：南方科技大学 销 名称：深圳炬信数码科技有限公司
+项目名称 规格型号 单 位 数 量 单 价 金 额 税率/征收率 税 额
+*配电控制设备*纯铜加粗 6977252531276 件 1 13.2212389380531 13.22 13% 1.72
+杜邦线公对母对母杜邦排
+*配电控制设备*纯铜加粗 -0.88 13% -0.12
+杜邦线公对母对母杜邦排
+合 计 ¥12.34 ¥1.60
+价税合计（大写） 壹拾叁圆玖角肆分 （小写）¥13.94
+"""
+        )
+        self.assertEqual(len(invoice.items), 1)
+        item = invoice.items[0]
+        self.assertAlmostEqual(item.discount_amount, -0.88)
+        self.assertAlmostEqual(item.discount_tax, -0.12)
+        self.assertAlmostEqual(item.total, 13.94, places=2)
+        self.assertAlmostEqual(invoice.total_amount, 13.94)
+        self.assertAlmostEqual(invoice.items_total, 13.94)
+
+    def test_accepts_apply_multi_page_discount_and_apply(self):
+        """A discount printed on page 2 still belongs to the item on page 1."""
+        invoice = parse_invoice_text(
+            """
+电子发票（普通发票）
+发票号码：26952000001768068691
+开票日期：2026年04月29日
+共2页 第1页
+项目名称 规格型号 单 位 数 量 单 价 金 额 税率/征收率 税 额
+*文具*得力 黑刃美工刀 1个 个 1 4.42 4.42 13% 0.58
+30度高碳钢锋利小刀拆快
+小 计 ¥19.29 ¥2.51
+合 计
+¥18.58 ¥2.42
+电子发票（普通发票）
+发票号码：26952000001768068691
+共2页 第2页
+项目名称 规格型号 单 位 数 量 单 价 金 额 税率/征收率 税 额
+*文具*得力 黑刃美工刀 -0.71 13% -0.09
+30度高碳钢锋利小刀拆快
+小 计 ¥-0.71 ¥-0.09
+合 计 ¥18.58 ¥2.42
+价税合计（大写） 贰拾壹圆整 （小写） ¥21.00
+"""
+        )
+        self.assertEqual(len(invoice.items), 1)
+        item = invoice.items[0]
+        self.assertAlmostEqual(item.discount_amount, -0.71)
+        self.assertAlmostEqual(item.total, 4.20, places=2)
+        self.assertAlmostEqual(invoice.items_total, 4.20, places=2)
+        self.assertAlmostEqual(invoice.total_amount, 21.00)
+        self.assertNotIn("小 计", item.name)
+
+    def test_row_without_unit_column_keeps_product_name(self):
+        invoice = parse_invoice_text(
+            """
+电子发票（普通发票）
+发票号码：26952000004564319971
+开票日期：2026年10月27日
+项目名称 规格型号 单 位 数 量 单 价 金 额 税率/征收率 税 额
+*光电子器件*价外费用 1 5.94 5.94 1% 0.06
+*光电子器件*鱼鹰光电 001.05.311A 1 77.23 77.23 1% 0.77
+合 计 ¥83.17 ¥0.83
+价税合计（大写） 捌拾肆圆整 （小写）¥84.00
+"""
+        )
+        self.assertEqual(len(invoice.items), 2)
+        first = invoice.items[0]
+        self.assertEqual(first.name, "*光电子器件*价外费用")
+        self.assertEqual(first.unit, "")
+        self.assertAlmostEqual(first.qty, 1.0)
+        self.assertAlmostEqual(first.total, 6.0, places=2)
+        self.assertAlmostEqual(invoice.items_total, 84.00, places=2)
+
     def test_parse_all_invoices_ignores_unreadable_files(self):
         """parse_all_invoices should skip files that cannot be parsed."""
         project_root = Path(__file__).resolve().parents[1]

@@ -151,7 +151,7 @@ REIMBURSEMENT_DB_PATH=data/reimbursement.db
 ## 4. 启动
 
 ```bash
-uv run python -m app.main
+   uv run python -m app.main          
 ```
 
 或直接：

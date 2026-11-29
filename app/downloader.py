@@ -156,13 +156,39 @@ def sanitize_filename(value, fallback="file"):
     return sanitized or fallback
 
 
+def _clamp_filename(name: str, max_bytes: int = 255) -> str:
+    """Truncate a filename so it fits the filesystem per-component limit.
+
+    Long Chinese invoice names can exceed 255 bytes (3 bytes per CJK char) and
+    raise ``OSError: [Errno 63] File name too long``, which used to abort the
+    whole record. Keep the suffix so the file type stays recognizable.
+    """
+    if len(name.encode("utf-8")) <= max_bytes:
+        return name
+    path = Path(name)
+    suffix = path.suffix[:20]
+    budget = max_bytes - len(suffix.encode("utf-8"))
+    stem = path.stem
+    encoded = stem.encode("utf-8")[:budget]
+    # Trim any partial multi-byte character left by the byte slice.
+    while encoded:
+        try:
+            trimmed = encoded.decode("utf-8")
+            break
+        except UnicodeDecodeError:
+            encoded = encoded[:-1]
+    else:
+        trimmed = ""
+    return f"{trimmed}{suffix}"
+
+
 def resolve_download_path(download_dir, item_id, filename):
     directory = Path(download_dir)
     directory.mkdir(parents=True, exist_ok=True)
 
     safe_item_id = sanitize_filename(item_id, "file")
     safe_filename = sanitize_filename(filename, safe_item_id)
-    candidate = directory / f"{safe_item_id}_{safe_filename}"
+    candidate = directory / _clamp_filename(f"{safe_item_id}_{safe_filename}")
 
     if not candidate.exists():
         return candidate

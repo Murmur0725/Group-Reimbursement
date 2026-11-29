@@ -21,6 +21,17 @@ class DownloaderTests(unittest.TestCase):
         self.assertNotEqual(first_path, second_path)
         self.assertTrue(str(second_path.name).startswith("64.pdf_64"))
 
+    def test_resolve_download_path_truncates_overlong_names(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            directory = Path(tmp_dir)
+            long_name = "dzfp_26442000012587581891_" + "广州市黄埔区云汇电子经营商行个体工商户" * 4 + ".pdf"
+            path = resolve_download_path(directory, "40799adb-db7b-8056-9021-f94e66b13d8c", long_name)
+            # macOS/Linux limit is 255 bytes per path component.
+            self.assertLessEqual(len(path.name.encode("utf-8")), 255)
+            self.assertTrue(path.name.endswith(".pdf"))
+            path.write_bytes(b"ok")
+            self.assertTrue(path.exists())
+
     def test_download_media_works_inside_running_event_loop(self):
         async def fake_download(items, directory, max_concurrent=5):
             return [{"path": Path(directory) / "a.pdf", "type": "pdf"}]

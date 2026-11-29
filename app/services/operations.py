@@ -521,7 +521,12 @@ def generate_fapiao_delivery_from_records(
             processed_records += 1
             batch_paths.extend(saved_paths)
             amount_checks.append(
-                (record.title or record.notion_page_id, record.amount, list(invoice_paths))
+                (
+                    record.title or record.notion_page_id,
+                    record.amount,
+                    list(invoice_paths),
+                    record.remark,
+                )
             )
         except Exception as exc:
             logger.warning(

@@ -58,6 +58,23 @@ def normalize_amount(value):
         return None
 
 
+def extract_business_number(page: dict, primary_name: str):
+    """Read the hand-maintained business number.
+
+    The live board column is「预约编号」. Older configs and tests use「业务编号」.
+    """
+    names = [primary_name, "预约编号", "业务编号"]
+    seen: set[str] = set()
+    for name in names:
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        value = extract_property_value(page, name)
+        if value:
+            return value
+    return None
+
+
 def extract_property_with_fallback(page: dict, primary_name: str, fallback_prefix: str, prop_type: str):
     value = extract_property_value(page, primary_name)
     if value is not None:
@@ -86,7 +103,7 @@ def normalize_notion_page(page: dict, settings) -> ReimbursementRecordData:
         fallback_prefix="编号",
         prop_type="rich_text",
     )
-    business_number = extract_property_value(page, settings.business_number_property_name)
+    business_number = extract_business_number(page, settings.business_number_property_name)
     title = extract_property_value(page, settings.name_property_name)
     status = extract_property_value(page, settings.status_property_name)
     amount = normalize_amount(

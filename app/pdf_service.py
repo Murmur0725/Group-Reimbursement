@@ -19,8 +19,12 @@ pdfmetrics.registerFont(UnicodeCIDFont(_CJK_FONT))
 
 DEFAULT_REIMBURSE_TO = "Mirna"
 
+# 发票号 can hold several numbers (``26952000004545250921 / 26952000004545511456``).
+# ``/`` is stripped by build_pdf_filename, so the filename ends up with spaces
+# between the numbers — accept both forms, otherwise the merge step skips the
+# record and produces 0 merged PDFs.
 _RECORD_PDF_NAME_RE = re.compile(
-    r"^(?P<reimburse_to>.+)_(?P<number>NoNum|\d+)_(?P<name>.+)\.pdf$",
+    r"^(?P<reimburse_to>.+)_(?P<number>NoNum|\d+(?:[\s/,、]+\d+)*)_(?P<name>.+)\.pdf$",
     re.IGNORECASE,
 )
 
@@ -43,7 +47,18 @@ def build_pdf_filename(number, reimburse_to, name):
     filename = f"{reimburse_to}_{number}_{name}.pdf"
     forbidden = set('/\\:*?"<>|')
     sanitized = "".join(char for char in filename if char not in forbidden).strip()
+    sanitized = re.sub(r"\s{2,}", " ", sanitized)
     return sanitized or "output.pdf"
+
+
+def _number_sort_key(number: str) -> int:
+    """Sort by the first invoice number when a record has several."""
+    if number.lower() == "nonum":
+        return -1
+    match = re.search(r"\d+", number)
+    if not match:
+        return -1
+    return int(match.group(0))
 
 
 def parse_record_pdf_filename(path: Path | str) -> dict | None:
@@ -59,21 +74,28 @@ def parse_record_pdf_filename(path: Path | str) -> dict | None:
         "reimburse_to": match.group("reimburse_to"),
         "number": number,
         "name": match.group("name"),
-        "sort_key": -1 if number.lower() == "nonum" else int(number),
+        "sort_key": _number_sort_key(number),
     }
 
 
-def group_pdf_paths_by_reimburse_to(pdf_paths) -> dict[str, list[Path]]:
-    """Group record PDFs by reimbursed person, sorted by number within each group."""
+def _group_and_leftovers(pdf_paths) -> tuple[dict[str, list[tuple[int, Path]]], list[tuple[int, Path]]]:
+    """Split record PDFs into per-person groups plus names that cannot be parsed."""
     grouped: dict[str, list[tuple[int, Path]]] = defaultdict(list)
+    leftovers: list[tuple[int, Path]] = []
     for raw_path in pdf_paths:
         path = Path(raw_path)
         parsed = parse_record_pdf_filename(path)
         if parsed is None:
-            logger.warning("Skip unrecognized PDF name for person merge: %s", path.name)
+            logger.warning("Unrecognized PDF name for person merge: %s", path.name)
+            leftovers.append((0, path))
             continue
         grouped[parsed["reimburse_to"]].append((parsed["sort_key"], path))
+    return grouped, leftovers
 
+
+def group_pdf_paths_by_reimburse_to(pdf_paths) -> dict[str, list[Path]]:
+    """Group record PDFs by reimbursed person, sorted by number within each group."""
+    grouped, _leftovers = _group_and_leftovers(pdf_paths)
     return {
         person: [path for _, path in sorted(items, key=lambda item: (item[0], item[1].name))]
         for person, items in grouped.items()
@@ -81,12 +103,18 @@ def group_pdf_paths_by_reimburse_to(pdf_paths) -> dict[str, list[Path]]:
 
 
 def merge_pdfs_by_reimburse_to(pdf_paths, output_dir, *, prefix: str = "merged") -> list[Path]:
-    """Merge PDFs that share the same reimbursed person into one file each."""
+    """Merge PDFs that share the same reimbursed person into one file each.
+
+    Names that cannot be parsed are still merged into ``{prefix}_未分组.pdf`` so a
+    naming surprise never silently drops pages from the deliverable.
+    """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     merged_paths: list[Path] = []
 
-    for person, paths in sorted(group_pdf_paths_by_reimburse_to(pdf_paths).items()):
+    grouped, leftovers = _group_and_leftovers(pdf_paths)
+    for person, items in sorted(grouped.items()):
+        paths = [path for _, path in sorted(items, key=lambda item: (item[0], item[1].name))]
         if not paths:
             continue
         merged_path = output_dir / f"{prefix}_{sanitize_filename_part(person)}.pdf"
@@ -97,6 +125,16 @@ def merge_pdfs_by_reimburse_to(pdf_paths, output_dir, *, prefix: str = "merged")
             len(paths),
             person,
             merged_path.name,
+        )
+
+    if leftovers:
+        fallback_path = output_dir / f"{prefix}_未分组.pdf"
+        merge_pdfs([path for _, path in leftovers], fallback_path)
+        merged_paths.append(fallback_path)
+        logger.warning(
+            "Merged %s PDF(s) with unrecognized names into %s",
+            len(leftovers),
+            fallback_path.name,
         )
 
     return merged_paths

@@ -100,6 +100,26 @@ class BackendServiceTests(unittest.TestCase):
 
         self.assertEqual(data.amount, 47.5)
 
+    def test_normalize_notion_page_reads_booking_column_as_business_number(self):
+        page = {
+            "id": "page-booking",
+            "properties": {
+                "发票": {"type": "rich_text", "rich_text": []},
+                "预约编号": {"type": "rich_text", "rich_text": [{"plain_text": "YB2026101900420"}]},
+                "名称": {"type": "title", "title": [{"plain_text": "导光条"}]},
+                "状态": {"type": "select", "select": {"name": "5-mirna签字"}},
+                "金额": {"type": "number", "number": 12},
+                "申请人": {"type": "people", "people": []},
+                "报销给谁": {"type": "people", "people": []},
+                "备注": {"type": "rich_text", "rich_text": []},
+                "文件和媒体": {"type": "files", "files": []},
+            },
+        }
+
+        data = normalize_notion_page(page, _settings())
+
+        self.assertEqual(data.business_number, "YB2026101900420")
+
     def test_apply_record_data_creates_status_event_and_version(self):
         session = _session()
         sync_run = SyncRun(id=1, mode="test", status="running")
